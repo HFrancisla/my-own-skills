@@ -13,7 +13,7 @@ from pathlib import Path
 
 SKILL_ROOT = Path(__file__).resolve().parent.parent
 ASSETS_DIR = SKILL_ROOT / "assets"
-DEFAULT_RECORD_DIR = SKILL_ROOT / ".record"
+DEFAULT_DATA_DIRNAME = "data"
 
 HOT100_FILENAME = "_题单-hot100.md"
 LEGACY_EXTRA_FILENAME = "_题单-非hot100.md"
@@ -119,17 +119,10 @@ def _resolve_path_value(raw: str, base_dir: Path) -> Path:
     return (base_dir / expanded).resolve()
 
 
-def _default_record_dir(skill_root: Path = SKILL_ROOT) -> Path:
-    candidate = skill_root / ".record"
-    if candidate.exists():
-        if os.access(candidate, os.W_OK):
-            return candidate
-    elif os.access(skill_root, os.W_OK):
-        return candidate
-    fallback_root = os.environ.get("SKILL_DATA_DIR", "").strip()
-    if fallback_root:
-        return Path(fallback_root).expanduser().resolve() / ".record"
-    return candidate
+def _default_config_dir(config_dir: Path | None = None) -> Path:
+    if config_dir is not None:
+        return config_dir.expanduser().resolve()
+    return (Path.home() / ".config" / "lt-hot100").resolve()
 
 
 def _normalize_source_name(path: Path) -> str:
@@ -145,7 +138,7 @@ def _build_runtime_config(
     payload: dict,
     *,
     data_dir: Path,
-    default_dir: Path,
+    config_dir: Path,
     config_path: Path,
     skill_root: Path,
     persisted_config_applies: bool,
@@ -216,7 +209,7 @@ def _build_runtime_config(
     return {
         "skill_root": skill_root.resolve(),
         "assets_dir": (skill_root / "assets").resolve(),
-        "default_record_dir": default_dir.resolve(),
+        "config_dir": config_dir.resolve(),
         "config_file": config_path.resolve(),
         "initialization_state": initialization_state,
         "data_dir": data_dir.resolve(),
@@ -234,10 +227,12 @@ def _build_runtime_config(
 def resolve_runtime_config(
     cli_data_dir: Path | None = None,
     skill_root: Path = SKILL_ROOT,
+    config_dir: Path | None = None,
 ) -> dict:
-    """按 CLI > 环境变量 > 唯一 config.json > 默认 .record/ 解析运行时配置。"""
-    default_dir = _default_record_dir(skill_root).resolve()
-    config_path = default_dir / CONFIG_FILENAME
+    """按 CLI > LT_HOT100_DATA_DIR > config.json > 默认 ~/.config/lt-hot100/data 解析运行时配置。"""
+    resolved_config_dir = _default_config_dir(config_dir)
+    default_data_dir = (resolved_config_dir / DEFAULT_DATA_DIRNAME).resolve()
+    config_path = resolved_config_dir / CONFIG_FILENAME
     payload = dict(DEFAULT_CONFIG)
     payload.update(_read_json_if_exists(config_path))
 
@@ -248,14 +243,14 @@ def resolve_runtime_config(
     elif env_data_dir:
         data_dir = Path(env_data_dir).expanduser().resolve()
     elif isinstance(payload.get("data_dir"), str) and payload["data_dir"].strip():
-        data_dir = _resolve_path_value(payload["data_dir"].strip(), default_dir)
+        data_dir = _resolve_path_value(payload["data_dir"].strip(), resolved_config_dir)
     else:
-        data_dir = default_dir
+        data_dir = default_data_dir
 
     return _build_runtime_config(
         payload,
         data_dir=data_dir,
-        default_dir=default_dir,
+        config_dir=resolved_config_dir,
         config_path=config_path,
         skill_root=skill_root,
         persisted_config_applies=not explicit_target,
@@ -296,16 +291,18 @@ def init_config(
     reference_dirs: list[str] | None = None,
     style_guide: str | None = None,
     skill_root: Path = SKILL_ROOT,
+    config_dir: Path | None = None,
 ) -> dict:
     """初始化或更新唯一 config.json；数据文件成功准备后才提交配置。"""
-    default_dir = _default_record_dir(skill_root).resolve()
-    config_path = default_dir / CONFIG_FILENAME
+    resolved_config_dir = _default_config_dir(config_dir)
+    default_data_dir = (resolved_config_dir / DEFAULT_DATA_DIRNAME).resolve()
+    config_path = resolved_config_dir / CONFIG_FILENAME
     payload = dict(DEFAULT_CONFIG)
     payload.update(_read_json_if_exists(config_path))
 
     if cli_data_dir is not None:
         resolved_target = cli_data_dir.expanduser().resolve()
-        payload["data_dir"] = "" if resolved_target == default_dir else str(resolved_target)
+        payload["data_dir"] = "" if resolved_target == default_data_dir else str(resolved_target)
     if site_base_url is not None:
         cleaned_url = site_base_url.strip() or DEFAULT_SITE_BASE_URL
         if not cleaned_url.endswith("/"):
@@ -324,21 +321,21 @@ def init_config(
     elif env_data_dir:
         data_dir = Path(env_data_dir).expanduser().resolve()
     elif isinstance(payload.get("data_dir"), str) and payload["data_dir"].strip():
-        data_dir = _resolve_path_value(payload["data_dir"].strip(), default_dir)
+        data_dir = _resolve_path_value(payload["data_dir"].strip(), resolved_config_dir)
     else:
-        data_dir = default_dir
+        data_dir = default_data_dir
 
     candidate = _build_runtime_config(
         payload,
         data_dir=data_dir,
-        default_dir=default_dir,
+        config_dir=resolved_config_dir,
         config_path=config_path,
         skill_root=skill_root,
         persisted_config_applies=False,
     )
     initialize_data_files(candidate)
     _write_json_atomic(config_path, payload)
-    return resolve_runtime_config(skill_root=skill_root)
+    return resolve_runtime_config(skill_root=skill_root, config_dir=resolved_config_dir)
 
 
 def require_ready(config: dict) -> None:

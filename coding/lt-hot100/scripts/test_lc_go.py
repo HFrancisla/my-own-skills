@@ -55,7 +55,8 @@ def make_fake_skill_root(base: Path) -> Path:
 
 def init_fake_skill(base: Path) -> tuple[Path, dict]:
     skill_root = make_fake_skill_root(base)
-    config = init_config(skill_root=skill_root)
+    config_dir = base / "config"
+    config = init_config(skill_root=skill_root, config_dir=config_dir)
     return skill_root, config
 
 
@@ -127,10 +128,12 @@ class CatalogValidationTests(unittest.TestCase):
 
     def test_seed_assets_hot100_is_clean_and_valid(self):
         with tempfile.TemporaryDirectory() as tmp:
-            skill_root = make_fake_skill_root(Path(tmp))
-            config = resolve_runtime_config(skill_root=skill_root)
+            root = Path(tmp)
+            skill_root = make_fake_skill_root(root)
+            config_dir = root / "config"
+            config = resolve_runtime_config(skill_root=skill_root, config_dir=config_dir)
             initialize_data_files(config)
-            config = resolve_runtime_config(skill_root=skill_root)
+            config = resolve_runtime_config(skill_root=skill_root, config_dir=config_dir)
             questions = read_questions(config)
             self.assertEqual(len(questions), 100)
             self.assertTrue(all(not q["done"] for q in questions.values()))
@@ -195,23 +198,27 @@ class DrawQuestionsTests(unittest.TestCase):
 class InitializationAndConfigTests(unittest.TestCase):
     def test_uninitialized_is_read_only(self):
         with tempfile.TemporaryDirectory() as tmp:
-            skill_root = make_fake_skill_root(Path(tmp))
-            cfg = resolve_runtime_config(skill_root=skill_root)
+            root = Path(tmp)
+            skill_root = make_fake_skill_root(root)
+            config_dir = root / "config"
+            cfg = resolve_runtime_config(skill_root=skill_root, config_dir=config_dir)
             self.assertEqual(cfg["initialization_state"], "uninitialized")
-            self.assertFalse((skill_root / ".record").exists())
+            self.assertFalse(config_dir.exists())
             snapshot = status_snapshot(cfg)
             self.assertEqual(snapshot["recommended_action"], "initialize")
-            self.assertFalse((skill_root / ".record").exists())
+            self.assertFalse(config_dir.exists())
 
     def test_init_commits_config_after_required_data(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             skill_root = make_fake_skill_root(root)
+            config_dir = root / "config"
             custom_data = root / "my-lc-data"
-            cfg = init_config(cli_data_dir=custom_data, skill_root=skill_root)
+            cfg = init_config(cli_data_dir=custom_data, skill_root=skill_root, config_dir=config_dir)
             self.assertEqual(cfg["initialization_state"], "ready")
             self.assertEqual(cfg["data_dir"], custom_data.resolve())
-            self.assertTrue((skill_root / ".record" / "config.json").exists())
+            self.assertTrue((config_dir / "config.json").exists())
+            self.assertFalse((skill_root / ".record").exists())
             self.assertTrue((custom_data / lc_go.HOT100_FILENAME).exists())
             self.assertTrue((custom_data / lc_go.REVIEW_FILENAME).exists())
 
@@ -219,35 +226,39 @@ class InitializationAndConfigTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             skill_root = make_fake_skill_root(root)
+            config_dir = root / "config"
             empty = root / "does-not-exist"
-            cfg = resolve_runtime_config(cli_data_dir=empty, skill_root=skill_root)
+            cfg = resolve_runtime_config(cli_data_dir=empty, skill_root=skill_root, config_dir=config_dir)
             self.assertEqual(cfg["initialization_state"], "uninitialized")
 
     def test_existing_empty_data_dir_is_still_uninitialized(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             skill_root = make_fake_skill_root(root)
+            config_dir = root / "config"
             empty = root / "empty-data"
             empty.mkdir()
-            cfg = resolve_runtime_config(cli_data_dir=empty, skill_root=skill_root)
+            cfg = resolve_runtime_config(cli_data_dir=empty, skill_root=skill_root, config_dir=config_dir)
             self.assertEqual(cfg["initialization_state"], "uninitialized")
 
     def test_failed_init_does_not_leave_partial_data_or_config(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             broken = root / "broken-skill"
+            config_dir = root / "config"
             broken.mkdir()
             with self.assertRaises(FileNotFoundError):
-                init_config(skill_root=broken)
-            self.assertFalse((broken / ".record" / "config.json").exists())
-            self.assertFalse((broken / ".record").exists())
-            cfg = resolve_runtime_config(skill_root=broken)
+                init_config(skill_root=broken, config_dir=config_dir)
+            self.assertFalse((config_dir / "config.json").exists())
+            self.assertFalse(config_dir.exists())
+            cfg = resolve_runtime_config(skill_root=broken, config_dir=config_dir)
             self.assertEqual(cfg["initialization_state"], "uninitialized")
 
     def test_relative_config_paths_resolve_from_data_dir(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             skill_root = make_fake_skill_root(root)
+            config_dir = root / "config"
             data = root / "data"
             cfg = init_config(
                 cli_data_dir=data,
@@ -255,6 +266,7 @@ class InitializationAndConfigTests(unittest.TestCase):
                 reference_dirs=["refs"],
                 style_guide="style.md",
                 skill_root=skill_root,
+                config_dir=config_dir,
             )
             self.assertEqual(cfg["extra_lists"][0]["path"], (data / "lists/extra.md").resolve())
             self.assertEqual(cfg["reference_dirs"], [(data / "refs").resolve()])
@@ -264,39 +276,69 @@ class InitializationAndConfigTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             skill_root = make_fake_skill_root(root)
+            config_dir = root / "config"
             data = root / "data"
             data.mkdir()
             (data / "config.json").write_text('{"style_guide":"wrong.md"}', encoding="utf-8")
-            cfg = resolve_runtime_config(cli_data_dir=data, skill_root=skill_root)
+            cfg = resolve_runtime_config(cli_data_dir=data, skill_root=skill_root, config_dir=config_dir)
             self.assertIsNone(cfg["style_guide"])
-            self.assertEqual(cfg["config_file"], (skill_root / ".record" / "config.json").resolve())
+            self.assertEqual(cfg["config_file"], (config_dir / "config.json").resolve())
 
     def test_config_redirect_env_and_cli_priority(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             skill_root = make_fake_skill_root(root)
+            config_dir = root / "config"
             redirected = root / "from-config"
             env_dir = root / "from-env"
             cli_dir = root / "from-cli"
-            init_config(cli_data_dir=redirected, skill_root=skill_root)
+            init_config(cli_data_dir=redirected, skill_root=skill_root, config_dir=config_dir)
             with mock.patch.dict(os.environ, {}, clear=False):
                 os.environ.pop("LT_HOT100_DATA_DIR", None)
-                self.assertEqual(resolve_runtime_config(skill_root=skill_root)["data_dir"], redirected.resolve())
+                self.assertEqual(
+                    resolve_runtime_config(skill_root=skill_root, config_dir=config_dir)["data_dir"],
+                    redirected.resolve(),
+                )
             with mock.patch.dict(os.environ, {"LT_HOT100_DATA_DIR": str(env_dir)}, clear=False):
-                self.assertEqual(resolve_runtime_config(skill_root=skill_root)["data_dir"], env_dir.resolve())
-                self.assertEqual(resolve_runtime_config(cli_data_dir=cli_dir, skill_root=skill_root)["data_dir"], cli_dir.resolve())
+                self.assertEqual(
+                    resolve_runtime_config(skill_root=skill_root, config_dir=config_dir)["data_dir"],
+                    env_dir.resolve(),
+                )
+                self.assertEqual(
+                    resolve_runtime_config(cli_data_dir=cli_dir, skill_root=skill_root, config_dir=config_dir)["data_dir"],
+                    cli_dir.resolve(),
+                )
 
     def test_init_uses_env_data_dir_when_cli_not_provided(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             skill_root = make_fake_skill_root(root)
+            config_dir = root / "config"
             env_dir = root / "from-env"
             with mock.patch.dict(os.environ, {"LT_HOT100_DATA_DIR": str(env_dir)}, clear=False):
-                cfg = init_config(skill_root=skill_root)
+                cfg = init_config(skill_root=skill_root, config_dir=config_dir)
                 self.assertEqual(cfg["initialization_state"], "ready")
                 self.assertEqual(cfg["data_dir"], env_dir.resolve())
                 self.assertTrue((env_dir / lc_go.HOT100_FILENAME).exists())
                 self.assertTrue((env_dir / lc_go.REVIEW_FILENAME).exists())
+
+    def test_default_config_dir_uses_home_and_ignores_skill_data_dir(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fake_home = root / "home"
+            skill_root = make_fake_skill_root(root)
+            with mock.patch.object(Path, "home", return_value=fake_home), mock.patch.dict(
+                os.environ, {"SKILL_DATA_DIR": str(root / "ignored-skill-data")}, clear=False
+            ):
+                os.environ.pop("LT_HOT100_DATA_DIR", None)
+                cfg = init_config(skill_root=skill_root)
+                expected_config_dir = (fake_home / ".config" / "lt-hot100").resolve()
+                self.assertEqual(cfg["config_file"], expected_config_dir / "config.json")
+                self.assertEqual(cfg["data_dir"], expected_config_dir / "data")
+                self.assertTrue((expected_config_dir / "config.json").exists())
+                self.assertTrue((expected_config_dir / "data" / lc_go.HOT100_FILENAME).exists())
+                self.assertFalse((skill_root / ".record").exists())
+                self.assertFalse((root / "ignored-skill-data").exists())
 
     def test_initial_review_template_matches_current_note_semantics(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -324,7 +366,7 @@ class InitializationAndConfigTests(unittest.TestCase):
                 ]) + "\n",
                 encoding="utf-8",
             )
-            cfg = resolve_runtime_config(skill_root=skill_root)
+            cfg = resolve_runtime_config(skill_root=skill_root, config_dir=root / "config")
             questions = read_questions(cfg)
             self.assertEqual(questions["1"]["source"], "Hot 100")
             self.assertEqual(questions["9001"]["url"], custom_url)
@@ -339,6 +381,7 @@ class InitializationAndConfigTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             skill_root = make_fake_skill_root(root)
+            config_dir = root / "config"
             data = root / "data"
             data.mkdir()
             legacy = data / lc_go.LEGACY_EXTRA_FILENAME
@@ -354,6 +397,7 @@ class InitializationAndConfigTests(unittest.TestCase):
                 cli_data_dir=data,
                 extra_lists=[str(explicit_list), "lists/01-auto.md"],
                 skill_root=skill_root,
+                config_dir=config_dir,
             )
             paths = [item["path"] for item in cfg["extra_lists"]]
             self.assertEqual(
