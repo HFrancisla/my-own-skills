@@ -335,6 +335,36 @@ class InitializationAndConfigTests(unittest.TestCase):
             self.assertIn(custom_url, record_text)
             self.assertIn(MISSING_LINK, record_text)
 
+    def test_explicit_extra_lists_merges_with_autodiscovery_without_duplicates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            skill_root = make_fake_skill_root(root)
+            data = root / "data"
+            data.mkdir()
+            legacy = data / lc_go.LEGACY_EXTRA_FILENAME
+            legacy.write_text("## Graph\n- [ ] 9001. 旧版扩展题 `BFS`\n", encoding="utf-8")
+            lists_dir = data / "lists"
+            lists_dir.mkdir()
+            auto_list = lists_dir / "01-auto.md"
+            auto_list.write_text("## DP\n- [ ] 9002. 目录扩展题 `DP`\n", encoding="utf-8")
+            explicit_list = root / "external.md"
+            explicit_list.write_text("## Tree\n- [ ] 9003. 显式扩展题 `树`\n", encoding="utf-8")
+
+            cfg = init_config(
+                cli_data_dir=data,
+                extra_lists=[str(explicit_list), "lists/01-auto.md"],
+                skill_root=skill_root,
+            )
+            paths = [item["path"] for item in cfg["extra_lists"]]
+            self.assertEqual(
+                paths,
+                [explicit_list.resolve(), auto_list.resolve(), legacy.resolve()],
+            )
+            questions = read_questions(cfg)
+            self.assertIn("9001", questions)
+            self.assertIn("9002", questions)
+            self.assertIn("9003", questions)
+
 
 class LifecycleTests(unittest.TestCase):
     def setUp(self):

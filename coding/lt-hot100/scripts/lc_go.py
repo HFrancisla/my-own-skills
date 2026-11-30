@@ -174,19 +174,20 @@ def _build_runtime_config(
                 continue
             seen_paths.add(list_path)
             extra_lists.append({"name": source_name, "path": list_path, "explicit": True})
-    else:
-        legacy_extra = (data_dir / LEGACY_EXTRA_FILENAME).resolve()
-        if legacy_extra.exists():
-            seen_paths.add(legacy_extra)
-            extra_lists.append({"name": "非 Hot 100", "path": legacy_extra, "explicit": False})
-        lists_dir = data_dir / EXTRA_LISTS_DIRNAME
-        if lists_dir.is_dir():
-            for md_file in sorted(lists_dir.glob("*.md")):
-                resolved = md_file.resolve()
-                if resolved == hot100_path or resolved in seen_paths:
-                    continue
-                seen_paths.add(resolved)
-                extra_lists.append({"name": _normalize_source_name(resolved), "path": resolved, "explicit": False})
+
+    # 显式配置的扩展题单与数据目录内自动发现的扩展题单合并去重，避免新增 --extra-list 时静默丢弃已有题单。
+    legacy_extra = (data_dir / LEGACY_EXTRA_FILENAME).resolve()
+    if legacy_extra.exists() and legacy_extra != hot100_path and legacy_extra not in seen_paths:
+        seen_paths.add(legacy_extra)
+        extra_lists.append({"name": "非 Hot 100", "path": legacy_extra, "explicit": False})
+    lists_dir = data_dir / EXTRA_LISTS_DIRNAME
+    if lists_dir.is_dir():
+        for md_file in sorted(lists_dir.glob("*.md")):
+            resolved = md_file.resolve()
+            if resolved == hot100_path or resolved in seen_paths:
+                continue
+            seen_paths.add(resolved)
+            extra_lists.append({"name": _normalize_source_name(resolved), "path": resolved, "explicit": False})
 
     reference_dirs: list[Path] = []
     raw_ref_dirs = payload.get("reference_dirs")

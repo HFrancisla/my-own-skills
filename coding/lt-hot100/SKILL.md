@@ -1,58 +1,56 @@
 ---
 name: lt-hot100
-description: LeetCode Hot 100 刷题全流程调度与训练（支持可扩展非 Hot 100 题单）；开始刷题、继续练习、切换下一题、提交新题解答、或复习旧题考核时使用。
+description: LeetCode Hot 100 及可扩展题单的刷题调度、新题训练与间隔复习。
 disable-model-invocation: true
 ---
 
-# lt-hot100：刷题调度与训练
+# lt-hot100
 
-本技能统一负责初始化、状态路由、新题训练与旧题复习。主文件只决定“现在该做什么”，具体步骤按阶段读取对应文档。
+使用 `python3 scripts/lc_go.py` 管理刷题状态。主文件负责初始化、路由、新题出题与全局不变量，验收、复习与写笔记按分支加载对应文档。
 
-## 0. 初始化与会话入口
+## 1. 入口与路由
 
-首次使用或数据路径可能变化时执行 `python3 scripts/lc_go.py --show-paths`。根据 `initialization_state` 处理：`uninitialized` 时默认直接执行 `--init` 使用返回的 `data_dir`，只有用户明确要求自定义数据目录或扩展配置时才追加对应参数；`broken` 时执行 `--init` 修复；`ready` 时直接使用返回路径。唯一持久配置是 `config_file`，自定义资源的相对路径统一相对 `data_dir` 解析。
+新会话或数据路径不明时，先运行 `python3 scripts/lc_go.py --show-paths` 获取生效路径与 `initialization_state`：
 
-初始化完成后，以及没有可靠对话上下文的新会话开始时，执行 `python3 scripts/lc_go.py --status`。该命令纯只读：
+- `uninitialized` / `broken`：直接运行 `python3 scripts/lc_go.py --init`，成功后运行 `--status`（仅当用户要求自定义数据目录、站点、扩展题单、参考目录或规范时，先看 `--help` 再传对应参数；扩展题单也可直接放入 `<data_dir>/lists/*.md`）。
+- `ready`：运行只读命令 `python3 scripts/lc_go.py --status`，以 `recommended_action` 路由：
 
-| `recommended_action` | 路由 |
+| `recommended_action` | 动作 |
 |---|---|
-| `resume_new` | 继续当前 `▶️` 正在解的新题，可跨天续接 |
-| `review` | 进入旧题考核阶段 |
-| `draw_new` | 进入新题抽题阶段 |
-| `day_complete` | 今天当前批次已完成，默认收尾；明确继续时执行 `--new-batch` |
-| `initialize` / `repair` | 回到初始化处理 |
+| `resume_new` / `draw_new` | 按「2. 新题出题与续接」执行 `--draw` |
+| `review` | 读取 [references/review.md](./references/review.md) |
+| `day_complete` | 回报今日批次完成并收尾；用户明确加练时执行 `--new-batch` |
+| `initialize` / `repair` | 执行 `--init` 后重跑 `--status` |
 
-`--status` 的 `recommended_action` 是无明确用户指令时的唯一路由依据；每次持久状态变化后重新读取它，不在文档中自行推演下一状态。`missing_notes` 只表示哪些已完成题仍缺题解笔记，不改变路由优先级。用户本次明确指令优先；明确要求先做新题时用 `python3 scripts/lc_go.py --draw --force-new` 覆盖到期复习，今天已完成一批后明确继续则用 `python3 scripts/lc_go.py --new-batch`。
+**用户明确指令优先于 `--status`**：
 
-## 1. 本轮上下文
+- **先做新题（越过到期复习）**：`python3 scripts/lc_go.py --draw --force-new`
+- **今日批次完成后加练**：`python3 scripts/lc_go.py --new-batch`
+- **跳过当前新题（`▶️`）**：`python3 scripts/lc_go.py --skip`
+- **跳过当前复习题**：仅在本轮会话排除该题、保留原复习日期（`--skip` 仅作用于新题）
+- **提交新题代码 / 声明做完**（有无抽题上下文均可）：读取 [references/done.md](./references/done.md)
+- **复习专场 / 指定旧题 / 提交复习回答**：读取 [references/review.md](./references/review.md)
+- **暂停或停止**：说明当前未完项（`▶️` 或到期复习）后直接收尾，保持持久状态不变
 
-只保留必要上下文：范围（日常、复习专场、单题）、当前阶段、题号和正在等待的回答。没有练习上下文的新题提交或完成声明时也可进入 [新题完成流程](./references/done.md)，脚本会直接从题单登记；明确提交复习回答或指定已登记旧题时进入 [旧题考核](./references/review.md)。
+## 2. 新题出题与续接
 
-## 2. 按阶段加载文档
+1. 执行 `python3 scripts/lc_go.py --draw`（或上述覆盖参数）获取当前题；跨天未完成的 `▶️` 由脚本自动续接。
+2. **盲考呈现**：只展示题号、题名、链接与本批进度；发出题目后结束本轮回复，等用户作答或求助再讨论专题与思路。
+3. 用户主动要提示时，仅读取 `reference_dirs` 中与当前题相关的材料，给出渐进提示，把完整解法留给用户推导。
+4. 收到代码或完成声明后，转入 [references/done.md](./references/done.md)。
 
-| 当前阶段 / 意图 | 读取文档 |
+## 3. 按分支加载文档
+
+| 触发分支 | 文档 |
 |---|---|
-| 数据规则、状态语义、排期、打卡、扩展题单或教学依据 | [共享规则](./references/shared.md) |
-| 旧题到期、复习专场、指定旧题考核或提交复习回答 | [旧题考核](./references/review.md) |
-| 无更高优先级事项、明确先做新题、跳过后继续本批 | [新题抽题](./references/new.md) |
-| 提交新题代码或确认做完 | [新题完成流程](./references/done.md) |
+| 提交新题代码或声明完成 | [references/done.md](./references/done.md) |
+| `recommended_action=review`、复习专场、指定旧题考核或提交复习回答 | [references/review.md](./references/review.md) |
+| 仅在生成或补齐题解笔记时 | [references/note-template.md](./references/note-template.md) |
 
-## 3. 状态与续接
+## 4. 全局不变量
 
-新题状态固定为 `⬜ → ▶️ → 📝 / ✅`：
-
-- `📝`：题目已经完成、题单已勾选、已经进入复习表并正常排期，**唯一缺少的是题解笔记**。
-- `✅`：与 `📝` 的完成度、复习资格和排期完全相同，只多了“题解笔记已经存在”。
-- 因此 `📝` 不阻塞继续下一题，也不阻塞旧题复习；某次复习发现缺笔记时自动补齐并升级为 `✅`。
-
-| 当前结果 / 用户指令 | 下一步 |
-|---|---|
-| 一道旧题考核已登记 | 重新执行 `--status`，按新的 `recommended_action` 续接 |
-| 一道新题已登记为 `📝` 或 `✅` | 重新执行 `--status`；单题范围可直接结束 |
-| 明确跳过复习题 | 本轮排除该题，保留原复习日期 |
-| 明确跳过正在解的新题 | 执行 `python3 scripts/lc_go.py --skip`，继续本批下一道 `⬜` |
-| 明确先做新题 | 使用 `python3 scripts/lc_go.py --draw --force-new`，到期复习保持原日期 |
-| 今天一批已结束但明确继续 | 执行 `python3 scripts/lc_go.py --new-batch` |
-| 暂停或停止 | 不制造新的状态转换，说明当前 `▶️` 或到期复习事项后收尾 |
-
-所有持久状态转换都通过脚本命令完成；转换后重新执行 `--status` 决定下一步。跨天存在 `▶️` 时继续同一道题，不因为日期变化自动丢弃。每次只给一道待作答题。`📝` 与 `✅` 的区别不得影响抽题、复习阶段推进或完成统计。
+- **脚本唯一写入**：所有持久状态变更均通过 `python3 scripts/lc_go.py` 完成；每次状态变更后重跑 `--status` 路由下一步。`assets/` 只读。
+- **`📝` 与 `✅` 等价完成**：两者均表示已解出、已勾题单、已入复习表且不阻塞后续抽题或复习；唯一区别是题解笔记文件是否存在。
+- **单题与盲考**：每次只给一道待作答题；先让用户独立输出，再展开讲解、对比历史笔记或给出答案。
+- **范围与题号**：题号优先取用户明确指定，其次当前对话题。日常范围按 `--status` 连续推进至 `day_complete`；复习专场清完到期题即收尾；单题范围完成该题登记后直接收尾。
+- **参考与规范**：提示、讲解、考核或写笔记时，只读取 `reference_dirs` 中与当前题相关的材料；配置了 `style_guide` 时按其执行。
