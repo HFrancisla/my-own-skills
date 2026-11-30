@@ -1,5 +1,7 @@
 import json
 import os
+import random
+import re
 import shutil
 import tempfile
 import unittest
@@ -8,6 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 import lc_go
+from lc_core import config as lc_config, markdown_io, workflow as lc_workflow
 from lc_go import (
     ACTIVE,
     ASSETS_DIR,
@@ -79,7 +82,7 @@ def status_for(config: dict, number: str) -> str | None:
 
 def create_reserved_note(config: dict, number: str) -> Path:
     entry = read_review_entries(config["review_file"])[number]
-    match = lc_go.re.search(r"\[[^\]]+\]\(([^)]+)\)", entry["笔记"])
+    match = re.search(r"\[[^\]]+\]\(([^)]+)\)", entry["笔记"])
     assert match is not None
     note = (config["review_file"].parent / match.group(1)).resolve()
     note.parent.mkdir(parents=True, exist_ok=True)
@@ -99,7 +102,7 @@ def review_rows(config: dict) -> list[dict[str, str]]:
             cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
             if "题号" in cells:
                 headers = cells
-            elif headers and len(cells) == len(headers) and lc_go._is_data_id(cells[0]):
+            elif headers and len(cells) == len(headers) and markdown_io.is_data_id(cells[0]):
                 row = dict(zip(headers, cells, strict=True))
                 row["_section"] = section
                 rows.append(row)
@@ -109,9 +112,9 @@ def review_rows(config: dict) -> list[dict[str, str]]:
 def set_review_frontmatter(config: dict, *, streak: int, last_active: str, total_done: int) -> None:
     path = config["review_file"]
     text = path.read_text(encoding="utf-8")
-    text = lc_go.re.sub(r"(?m)^streak:\s*\d+\s*$", f"streak: {streak}", text)
-    text = lc_go.re.sub(r'(?m)^last_active:\s*.*$', f'last_active: "{last_active}"', text)
-    text = lc_go.re.sub(r"(?m)^total_done:\s*\d+\s*$", f"total_done: {total_done}", text)
+    text = re.sub(r"(?m)^streak:\s*\d+\s*$", f"streak: {streak}", text)
+    text = re.sub(r'(?m)^last_active:\s*.*$', f'last_active: "{last_active}"', text)
+    text = re.sub(r"(?m)^total_done:\s*\d+\s*$", f"total_done: {total_done}", text)
     path.write_text(text, encoding="utf-8")
 
 
@@ -415,10 +418,10 @@ class LifecycleTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         self.skill_root, self.config = init_fake_skill(self.root)
-        self.date_patch = mock.patch.object(lc_go, "date")
+        self.date_patch = mock.patch.object(lc_config, "date")
         self.mock_date = self.date_patch.start()
         self.mock_date.today.return_value = RealDate(2026, 1, 1)
-        lc_go.random.seed(7)
+        random.seed(7)
 
     def tearDown(self):
         self.date_patch.stop()
@@ -459,7 +462,7 @@ class LifecycleTests(unittest.TestCase):
         self.assertIn('last_active: "2026-01-01"', self.config["review_file"].read_text(encoding="utf-8"))
 
         hot100 = self.config["hot100_list"].read_text(encoding="utf-8")
-        self.assertRegex(hot100, rf"(?m)^- \[x\] {lc_go.re.escape(number)}\. ")
+        self.assertRegex(hot100, rf"(?m)^- \[x\] {re.escape(number)}\. ")
 
     def test_mark_solved_without_draw_registers_from_catalog(self):
         result = mark_solved(self.config, "1")
@@ -536,7 +539,7 @@ class LifecycleTests(unittest.TestCase):
 
     def test_mark_solved_recovers_record_write_failure_idempotently(self):
         number = self.first_active_number()
-        with mock.patch.object(lc_go, "_save_record", side_effect=OSError("write failed")):
+        with mock.patch.object(lc_workflow, "save_record", side_effect=OSError("write failed")):
             with self.assertRaisesRegex(OSError, "write failed"):
                 mark_solved(self.config, number)
         self.assertEqual(status_for(self.config, number), ACTIVE)
