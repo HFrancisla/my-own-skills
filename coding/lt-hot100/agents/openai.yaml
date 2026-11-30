@@ -1,0 +1,6 @@
+interface:
+  display_name: "lt-hot100"
+  short_description: "LeetCode Hot 100 刷题"
+policy:
+  allow_implicit_invocation: false
+
