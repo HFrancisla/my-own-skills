@@ -1,0 +1,8 @@
+{
+  "source_file": "/path/to/your/topics.md",
+  "output_root": "/path/to/your/output",
+  "output_subdir": "Answer",
+  "target_length": "1000-1500字",
+  "reading_minutes": "5-7分钟",
+  "overwrite_existing": false
+}

@@ -1,0 +1,5 @@
+interface:
+  display_name: "Morning Reading"
+  short_description: "读取可配置源文件主题，生成适合晨间出声朗读与口语逻辑训练的技术文章"
+policy:
+  allow_implicit_invocation: false
