@@ -1,10 +1,10 @@
 ---
-name: morning-reading
-description: 读取可配置源文件主题，生成适合晨间出声朗读与口语逻辑训练的技术文章并落盘。
+name: read-aloud
+description: 读取可配置源文件主题，生成适合出声朗读与口语逻辑训练的技术文章并落盘。
 disable-model-invocation: true
 ---
 
-# Morning Reading
+# Read Aloud
 
 将配置源文件中的技术主题转化为可一口气出声念完的**朗读稿**，用**自然衔接**组织论证，保证读完**可复述**。
 
@@ -12,14 +12,14 @@ disable-model-invocation: true
 
 ### 1. 读取或初始化配置
 
-读取用户级配置文件 `~/.config/morning-reading/config.json`（字段格式参考本 skill 目录下的 [`config.example.json`](config.example.json)）。
+读取用户级配置文件 `~/.config/read-aloud/config.json`（字段格式参考本 skill 目录下的 [`config.example.json`](config.example.json)）。
 
-- **未初始化或缺少必填项**：文件不存在，或 `source_file` / `output_root` 为空、仍为示例占位路径时，向调用者询问 `source_file`（主题素材源文件路径）和 `output_root`（输出根目录）；若调用者本次已提供，则直接写入 `~/.config/morning-reading/config.json`（未指定的其余字段沿用 `config.example.json` 默认值），否则等待用户填写后再继续。
+- **未初始化或缺少必填项**：文件不存在，或 `source_file` / `output_root` 为空、仍为示例占位路径时，向调用者询问 `source_file`（主题素材源文件路径）和 `output_root`（输出根目录）；若调用者本次已提供，则直接写入 `~/.config/read-aloud/config.json`（未指定的其余字段沿用 `config.example.json` 默认值），否则等待用户填写后再继续。
 - **空子目录约定**：`output_subdir` 为空字符串时，直接写入 `output_root`。
-- **临时覆盖 vs 修改默认**：本次对话临时指定路径或篇幅时仅当次生效；用户明确要求修改默认配置时，更新 `~/.config/morning-reading/config.json` 并回显生效配置。
+- **临时覆盖 vs 修改默认**：本次对话临时指定路径或篇幅时仅当次生效；用户明确要求修改默认配置时，更新 `~/.config/read-aloud/config.json` 并回显生效配置。
 - **仅配置分支**：若用户仅查看或修改配置，完成后直接结束，不进入后续步骤。
 
-完成标准：`~/.config/morning-reading/config.json` 已就绪，本次生效的 `source_file` 存在可读，输出目录与篇幅参数明确。
+完成标准：`~/.config/read-aloud/config.json` 已就绪，本次生效的 `source_file` 存在可读，输出目录与篇幅参数明确。
 
 ### 2. 锁定主题与输出路径
 
