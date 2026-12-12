@@ -1,4 +1,4 @@
-"""题单解析、Hot 100 校验、链接映射、题单勾选与专题抽题。"""
+"""题单解析、链接映射、题单勾选与专题抽题。"""
 
 import json
 from pathlib import Path
@@ -10,27 +10,12 @@ from .config import (
     DIFFICULTY_TAGS,
     GROUP_SPECS,
     MISSING_LINK,
-    OFFICIAL_HOT100_NUMBERS,
 )
 from .markdown_io import read_json_if_exists, write_text_atomic
 
 QUESTION_PATTERN = re.compile(r"^- \[([ xX])\]\s+([A-Za-z0-9_.-]+)\.\s+(.+)$")
 MARKDOWN_LINK_PATTERN = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)")
 RAW_URL_PATTERN = re.compile(r"(https?://\S+)")
-
-
-def validate_hot100_set(hot100_numbers: set[str]) -> None:
-    extra = hot100_numbers - OFFICIAL_HOT100_NUMBERS
-    missing = OFFICIAL_HOT100_NUMBERS - hot100_numbers
-    errors = []
-    if extra:
-        errors.append(
-            f"Hot 100 多余题号: {', '.join(sorted(extra, key=lambda x: (0, int(x)) if x.isdigit() else (1, x)))}"
-        )
-    if missing:
-        errors.append(f"Hot 100 缺少题号: {', '.join(sorted(missing, key=int))}")
-    if errors:
-        raise ValueError("题单校验失败：" + "；".join(errors))
 
 
 def _parse_question_line(line: str, category: str, source: str) -> dict | None:
@@ -45,7 +30,6 @@ def _parse_question_line(line: str, category: str, source: str) -> dict | None:
     link_match = MARKDOWN_LINK_PATTERN.search(cleaned)
     if link_match:
         link_text, inline_url = link_match.groups()
-        # 若整个题名写在 [题名](url) 里则保留文本；若作为末尾 [链接](url) 则去掉标签文本。
         without_link = MARKDOWN_LINK_PATTERN.sub("", cleaned, count=1).strip()
         cleaned = without_link if without_link else link_text.strip()
     else:
@@ -82,19 +66,15 @@ def _read_single_list(path: Path, source: str) -> list[dict]:
 
 def read_questions(config: dict) -> dict:
     questions: dict[str, dict] = {}
-    hot100_numbers: set[str] = set()
 
     for item in _read_single_list(config["hot100_list"], "Hot 100"):
         number = item["number"]
-        hot100_numbers.add(number)
         if number in questions:
             questions[number]["done"] |= item["done"]
             if not questions[number]["url"] and item["url"]:
                 questions[number]["url"] = item["url"]
         else:
             questions[number] = item
-
-    validate_hot100_set(hot100_numbers)
 
     for extra in config["extra_lists"]:
         path: Path = extra["path"]
@@ -105,7 +85,6 @@ def read_questions(config: dict) -> dict:
         for item in _read_single_list(path, extra["name"]):
             number = item["number"]
             if number in questions:
-                # 扩展题单与 Hot 100 或前置题单重叠时，保留原阶段归属并合并完成勾选。
                 questions[number]["done"] |= item["done"]
                 if not questions[number]["url"] and item["url"]:
                     questions[number]["url"] = item["url"]
@@ -144,7 +123,6 @@ def load_slugs(config: dict) -> dict[str, str]:
     if not isinstance(slugs, dict):
         raise ValueError(f"题目链接映射格式错误：{catalog_path}")
 
-    # 若数据目录存在可选补充映射文件，自动合并覆盖（只读资产永不被修改）。
     local_slugs_path = config["data_dir"] / "problem-slugs.json"
     if local_slugs_path.exists():
         extra_slugs = read_json_if_exists(local_slugs_path)

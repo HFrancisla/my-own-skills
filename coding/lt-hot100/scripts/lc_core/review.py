@@ -5,7 +5,7 @@ from datetime import timedelta
 from pathlib import Path
 import re
 
-from .config import NOTES_DIRNAME, require_ready, today_iso
+from .config import NOTES_DIRNAME, ensure_data_files, today_iso
 from .markdown_io import append_section_table_row, iter_table_rows, write_text_atomic
 
 
@@ -165,7 +165,7 @@ def _find_pending_review_row(lines: list[str], number: str) -> tuple[int, list[s
 
 def review_result(config: dict, number: str, outcome: str) -> str:
     """原子保存一轮旧题考核结果，并推进或重置复习阶段。"""
-    require_ready(config)
+    ensure_data_files(config)
     normalized = outcome.strip().lower()
     if normalized not in {"pass", "fail"}:
         raise ValueError("复习结果只能是 pass 或 fail。")
