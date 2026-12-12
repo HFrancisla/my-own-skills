@@ -1,17 +1,17 @@
 # Chat Archive
 
-显式调用的对话整理归档 Skill：按对话场景加载对应参考方向，去噪重组为自包含的 Markdown 文档；跨多模块时自动按编号平铺拆分。
+显式调用的对话整理归档 Skill：按对话场景加载对应参考方向，去噪重组为高密度 Markdown 文档；涵盖多模块时按编号单层平铺拆分。
 
 ## 目录结构
 
 ```plaintext
 chat-archive/
-├── SKILL.md                    # 入口：场景路由、文档形态、交付路径与写作约束
+├── SKILL.md                    # 入口：场景路由、切分形态、重组图示与交付标准
 ├── README.md                   # 使用说明
 ├── agents/
 │   └── openai.yaml             # Agent 元数据配置
 └── references/
-    ├── knowledge.md            # 知识学习：问题导向、由浅入深、机制权衡、实证与误区收口
+    ├── knowledge.md            # 知识学习：一题一文、源码带读、实验结论与边界对比
     ├── research.md             # 资料调研：结论先行、资料梳理/方案选型、边界时效与信源
     └── troubleshooting.md      # 问题排查：问题现场、根因与抓手、闭环解法与避坑复盘
 ```
