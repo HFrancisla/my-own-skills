@@ -1,6 +1,6 @@
 ---
 name: read-aloud
-description: 读取可配置源文件主题，生成适合出声朗读与口语逻辑训练的技术文章并落盘。
+description: 将技术主题生成适合出声朗读的口语训练稿。
 disable-model-invocation: true
 ---
 

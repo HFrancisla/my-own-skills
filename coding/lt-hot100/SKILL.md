@@ -1,6 +1,6 @@
 ---
 name: lt-hot100
-description: LeetCode Hot 100 及可扩展题单的刷题调度、新题训练与间隔复习。
+description: LeetCode 题单刷题调度与间隔复习。
 disable-model-invocation: true
 ---
 

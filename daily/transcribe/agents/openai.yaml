@@ -1,0 +1,5 @@
+interface:
+  display_name: "Transcribe"
+  short_description: "将视频、音频或字幕整理为校对分段的 Markdown 文字稿"
+policy:
+  allow_implicit_invocation: false

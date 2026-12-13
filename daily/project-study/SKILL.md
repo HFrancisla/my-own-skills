@@ -1,6 +1,6 @@
 ---
 name: project-study
-description: 显式调用的真实代码项目学习：建立项目地图、按模块源码带读、续学验收，或独立源码答疑。
+description: 真实代码项目的渐进式源码带读与答疑。
 disable-model-invocation: true
 ---
 

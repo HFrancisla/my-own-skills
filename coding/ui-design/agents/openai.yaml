@@ -1,0 +1,5 @@
+interface:
+  display_name: "UI Design"
+  short_description: "设计、实现、还原或评审 Web 与组件 UI"
+policy:
+  allow_implicit_invocation: false

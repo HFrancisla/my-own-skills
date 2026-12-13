@@ -1,6 +1,6 @@
 ---
 name: md-assets
-description: 将 Markdown 知识文档中的图像和 HTML 可视化持久化为 GitHub 图床图片，或按语义改写为准确的 Plaintext。
+description: 将 Markdown 中的图片与 HTML 转为 GitHub 图床或纯文本。
 disable-model-invocation: true
 ---
 

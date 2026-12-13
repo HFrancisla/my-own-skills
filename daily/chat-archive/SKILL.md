@@ -1,6 +1,6 @@
 ---
 name: chat-archive
-description: 将当前对话整理归档为高密度的 Markdown 文档。
+description: 将当前对话归档为高密度 Markdown 文档。
 disable-model-invocation: true
 ---
 

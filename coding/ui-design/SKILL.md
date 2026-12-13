@@ -1,9 +1,7 @@
 ---
 name: ui-design
-description: >-
-  设计或实现网站、Web App、后台、仪表盘与组件界面；优化既有 UI/UX、按截图还原、比较视觉方案，或只读评审实际页面/截图。
-  按任务规模选择设计、实现、取证和评审路径，覆盖信息层级、产品辨识度、交互状态、响应式与无障碍。
-  纯 API、数据库、部署及不影响界面的重构不触发。
+description: 设计、实现、还原或评审 Web 与组件 UI。
+disable-model-invocation: true
 metadata:
   version: "1.2.0"
   language: "zh-CN"

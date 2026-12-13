@@ -1,6 +1,6 @@
 ---
-name: video-transcript
-description: 将本地 SRT、音视频或在线视频整理为轻度校对、语义分段的 Markdown 文字稿。
+name: transcribe
+description: 将视频、音频或字幕整理为校对分段的 Markdown 文字稿。
 disable-model-invocation: true
 ---
 

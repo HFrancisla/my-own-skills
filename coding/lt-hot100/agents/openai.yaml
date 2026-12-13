@@ -1,6 +1,6 @@
 interface:
   display_name: "lt-hot100"
-  short_description: "LeetCode Hot 100 刷题"
+  short_description: "LeetCode 题单刷题调度与间隔复习"
 policy:
   allow_implicit_invocation: false
 
