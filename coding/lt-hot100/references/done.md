@@ -16,6 +16,6 @@
 
 ## 3. 登记与续接
 
-1. 执行 `python3 scripts/lc_go.py --mark-solved <题号>` 完成题单勾选、首次复习登记与每日记录标 `✅`。
-2. 默认把写笔记留到后续复习；仅当用户明确要求本次立刻写笔记时，读取 [note-template.md](./note-template.md) 直接写盘。
+1. 执行 `python3 scripts/lc_go.py --mark-solved <题号>`。
+2. 写笔记留到后续复习；仅当用户明确要求立刻写笔记时，读取 [note-template.md](./note-template.md) 直接写盘。
 3. 执行 `python3 scripts/lc_go.py --status`，按**会话范围**收尾（单题）或依新的 `recommended_action` 继续（日常）。

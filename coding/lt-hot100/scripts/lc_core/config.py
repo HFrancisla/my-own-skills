@@ -19,12 +19,14 @@ RECORD_FILENAME = "_每日抽取题目记录.md"
 NOTES_DIRNAME = "题解"
 CONFIG_FILENAME = "config.json"
 DEFAULT_SITE_BASE_URL = "https://leetcode.cn/problems/"
+DEFAULT_DAILY_REVIEW_LIMIT = 10
 DEFAULT_CONFIG = {
     "data_dir": "",
     "site_base_url": DEFAULT_SITE_BASE_URL,
     "extra_lists": [],
     "reference_dirs": [],
     "style_guide": "",
+    "daily_review_limit": DEFAULT_DAILY_REVIEW_LIMIT,
 }
 
 PENDING = "⬜"
@@ -59,6 +61,8 @@ title: LeetCode 复习台账
 streak: 0
 last_active: ""
 total_done: 0
+daily_review_date: ""
+daily_review_count: 0
 ---
 
 # LeetCode 复习台账
@@ -133,6 +137,10 @@ def resolve_runtime_config(
     if not site_base_url.endswith("/"):
         site_base_url += "/"
 
+    daily_review_limit = payload["daily_review_limit"]
+    if type(daily_review_limit) is not int or daily_review_limit < 1:
+        raise ValueError("config.json 中的 daily_review_limit 必须为正整数。")
+
     hot100_path = (data_dir / HOT100_FILENAME).resolve()
     extra_lists: list[dict] = []
     seen_paths: set[Path] = set()
@@ -192,6 +200,7 @@ def resolve_runtime_config(
         "site_base_url": site_base_url,
         "reference_dirs": reference_dirs,
         "style_guide": style_guide,
+        "daily_review_limit": daily_review_limit,
     }
 
 

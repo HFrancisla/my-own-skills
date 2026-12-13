@@ -91,7 +91,11 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--force",
         action="store_true",
-        help="仅与 --draw 联用：越过到期复习，并在今日批次完成后开新批",
+        help="与 --draw 联用：越过复习并可开新批；与 --review-result 联用：明确加练，越过每日复习上限",
+    )
+    parser.add_argument(
+        "--exclude-review", action="append", default=[], metavar="题号",
+        help="仅本轮排除已跳过的复习题（与 --status 或 --draw 联用，可重复）",
     )
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--status", action="store_true", help="只读输出当前路由状态与生效路径（默认）")
@@ -111,20 +115,23 @@ def main() -> None:
     parser = _build_parser()
     args = parser.parse_args()
     try:
-        if args.force and not args.draw:
-            raise ValueError("--force 只与 --draw 联用。")
+        if args.force and not (args.draw or args.review_result):
+            raise ValueError("--force 只与 --draw 或 --review-result 联用。")
+        if args.exclude_review and (args.skip or args.mark_solved or args.review_result):
+            raise ValueError("--exclude-review 只与 --status 或 --draw 联用。")
+        excluded = set(args.exclude_review)
 
         config = resolve_runtime_config(args.data_dir)
         if args.draw:
-            print(draw(config, force=args.force))
+            print(draw(config, force=args.force, excluded=excluded))
         elif args.skip:
             print(skip_current(config))
         elif args.mark_solved:
             print(mark_solved(config, args.mark_solved))
         elif args.review_result:
-            print(review_result(config, args.review_result[0], args.review_result[1]))
+            print(review_result(config, args.review_result[0], args.review_result[1], force=args.force))
         else:
-            print(format_status(config))
+            print(format_status(config, excluded=excluded))
     except (OSError, ValueError, KeyError, StopIteration) as error:
         parser.exit(1, f"lt-hot100 执行失败：{error}\n")
 

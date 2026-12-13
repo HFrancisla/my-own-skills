@@ -20,7 +20,7 @@ from .config import (
 from .markdown_io import iter_table_rows, write_text_atomic
 from .review import (
     ensure_initial_review_registration,
-    read_due_reviews,
+    review_plan,
     read_review_completed,
     read_review_entries,
     review_note_path,
@@ -173,7 +173,7 @@ def _question_as_row(question: dict) -> dict:
     }
 
 
-def status_snapshot(config: dict) -> dict:
+def status_snapshot(config: dict, *, excluded: set[str] | None = None) -> dict:
     """返回纯只读路由状态与生效路径；不创建或修改任何记录。"""
     today = today_iso()
     record_path: Path = config["record_file"]
@@ -189,7 +189,7 @@ def status_snapshot(config: dict) -> dict:
     ]
     today_rows = [row for batch in batches if batch_date(batch) == today for row in batch["rows"]]
     active, _ = _today_active_context(batches, today)
-    due = read_due_reviews(review_path, today) if review_path.exists() else []
+    due, progress = review_plan(config, today, excluded=excluded)
 
     if due:
         action = "review"
@@ -203,14 +203,15 @@ def status_snapshot(config: dict) -> dict:
     return {
         "recommended_action": action,
         "due_reviews": due,
+        "review_progress": progress,
         "current_new_question": _row_payload(active) if active else None,
         "missing_notes": missing_note_rows,
         "paths": paths_payload(config),
     }
 
 
-def format_status(config: dict) -> str:
-    return json.dumps(status_snapshot(config), ensure_ascii=False, indent=2)
+def format_status(config: dict, *, excluded: set[str] | None = None) -> str:
+    return json.dumps(status_snapshot(config, excluded=excluded), ensure_ascii=False, indent=2)
 
 
 def mark_solved(config: dict, number: str) -> str:
@@ -266,7 +267,7 @@ def _current_question_output(config: dict, row: dict, rows: list[dict], question
     return output
 
 
-def draw(config: dict, *, force: bool = False) -> str:
+def draw(config: dict, *, force: bool = False, excluded: set[str] | None = None) -> str:
     """抽取或恢复一道新题；到期复习默认优先。force=True 时越过复习，并在今日批次完成后开新批。"""
     ensure_data_files(config)
     today = today_iso()
@@ -281,14 +282,14 @@ def draw(config: dict, *, force: bool = False) -> str:
     today_rows = [row for batch in batches if batch_date(batch) == today for row in batch["rows"]]
     active, active_rows = _today_active_context(batches, today)
 
-    due = read_due_reviews(review_path, today)
+    due, _ = review_plan(config, today, excluded=excluded)
     if due and not force:
         save_record(record_path, lines, text)
-        return "\n".join(review_output(review_path, today))
+        return "\n".join(review_output(config, today, excluded=excluded))
 
     if active is not None:
         save_record(record_path, lines, text)
-        return "\n".join([*review_output(review_path, today), "", *_current_question_output(config, active, active_rows, questions, slugs)])
+        return "\n".join([*review_output(config, today, excluded=excluded), "", *_current_question_output(config, active, active_rows, questions, slugs)])
 
     completed = read_review_completed(review_path)
     for batch in batches:
@@ -307,24 +308,24 @@ def draw(config: dict, *, force: bool = False) -> str:
             today_rows = [row for batch in batches if batch_date(batch) == today for row in batch["rows"]]
         elif force and today_rows:
             save_record(record_path, lines, text)
-            return "\n".join([*review_output(review_path, today), "", "🎉 当前题单已经全部完成，没有可创建的新批次。"])
+            return "\n".join([*review_output(config, today, excluded=excluded), "", "🎉 当前题单已经全部完成，没有可创建的新批次。"])
 
     current, current_rows = _first_pending_context(batches, today)
     if current is not None:
         set_status(current, ACTIVE, lines)
         save_record(record_path, lines, text)
-        return "\n".join([*review_output(review_path, today), "", *_current_question_output(config, current, current_rows, questions, slugs)])
+        return "\n".join([*review_output(config, today, excluded=excluded), "", *_current_question_output(config, current, current_rows, questions, slugs)])
 
     save_record(record_path, lines, text)
     if today_rows:
         done_count = sum(field(row, "状态") in COMPLETED_STATUSES for row in today_rows)
         skipped_count = sum(field(row, "状态") == SKIPPED for row in today_rows)
         return "\n".join([
-            *review_output(review_path, today),
+            *review_output(config, today, excluded=excluded),
             "",
             f"今天累计：已完成 {done_count}/{len(today_rows)}，已跳过 {skipped_count}。如需加练，执行 --draw --force。",
         ])
-    return "\n".join([*review_output(review_path, today), "", "🎉 题单全部完成，进入复习巩固阶段。"])
+    return "\n".join([*review_output(config, today, excluded=excluded), "", "🎉 题单全部完成，进入复习巩固阶段。"])
 
 
 def skip_current(config: dict) -> str:

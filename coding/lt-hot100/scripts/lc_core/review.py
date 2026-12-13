@@ -2,11 +2,15 @@
 
 import datetime as dt
 from datetime import timedelta
+from fractions import Fraction
 from pathlib import Path
 import re
 
 from .config import NOTES_DIRNAME, ensure_data_files, today_iso
 from .markdown_io import append_section_table_row, iter_table_rows, write_text_atomic
+
+
+REVIEW_INTERVALS = (3, 7, 15)
 
 
 def read_review_entries(path: Path) -> dict[str, dict[str, str]]:
@@ -40,6 +44,8 @@ def read_review_stats(path: Path) -> dict[str, str]:
 
 
 def read_due_reviews(path: Path, today: str) -> list[dict[str, str]]:
+    if not path.exists():
+        return []
     due: list[dict[str, str]] = []
     lines = path.read_text(encoding="utf-8").splitlines()
     for _, section, _, headers, cells in iter_table_rows(lines, required_headers=("题号", "下次复习")):
@@ -49,21 +55,87 @@ def read_due_reviews(path: Path, today: str) -> list[dict[str, str]]:
         due_date = row["下次复习"]
         if re.fullmatch(r"\d{4}-\d{2}-\d{2}", due_date) and due_date <= today:
             due.append(row)
-    return sorted(due, key=lambda row: row["下次复习"])
+    today_date = dt.date.fromisoformat(today)
+
+    def priority(row):
+        stage = int(row["阶段"])
+        if not 0 <= stage < len(REVIEW_INTERVALS):
+            raise ValueError(f"题号 {row['题号']} 的复习阶段 {stage} 无效。")
+        due_date = dt.date.fromisoformat(row["下次复习"])
+        overdue_days = (today_date - due_date).days
+        # 相对逾期程度越高越优先；同分时依次比较阶段、到期日、题号。
+        number = row["题号"]
+        number_key = (0, int(number), number) if number.isdigit() else (1, 0, number)
+        return (-Fraction(overdue_days, REVIEW_INTERVALS[stage]), stage, due_date, number_key)
+
+    return sorted(due, key=priority)
 
 
-def review_output(path: Path, today: str) -> list[str]:
-    stats = read_review_stats(path)
-    output = [f"🔥 连续打卡 {stats.get('streak', '0')} 天 ｜ 已完成 {stats.get('total_done', '0')} 题", ""]
+def _daily_review_count(text: str, today: str) -> int:
+    """仅统计今日已登记的考核结果；新日期自动从零开始。"""
+    if not text.startswith("---\n"):
+        return 0
+    frontmatter = text.split("---", 2)[1]
+    day = re.search(r'(?m)^daily_review_date:[ \t]*"?(\d{4}-\d{2}-\d{2})"?[ \t]*$', frontmatter)
+    if day is None or day.group(1) != today:
+        return 0
+    count = re.search(r"(?m)^daily_review_count:[ \t]*(\d+)[ \t]*$", frontmatter)
+    if count is None:
+        raise ValueError("复习表缺少有效的 daily_review_count。")
+    return int(count.group(1))
+
+
+def _record_daily_review(text: str, today: str, count: int) -> str:
+    """将当日计数与阶段更新一起保存到复习表 frontmatter。"""
+    if not text.startswith("---\n"):
+        raise ValueError("复习表缺少 frontmatter。")
+    prefix, frontmatter, body = text.split("---", 2)
+    for key, value in (("daily_review_date", f'"{today}"'), ("daily_review_count", str(count))):
+        pattern = rf"(?m)^{key}:[ \t]*[^\n]*$"
+        if re.search(pattern, frontmatter):
+            frontmatter = re.sub(pattern, f"{key}: {value}", frontmatter, count=1)
+        else:
+            frontmatter += f"{key}: {value}\n"
+    return "---".join((prefix, frontmatter, body))
+
+
+def review_plan(config: dict, today: str, *, excluded: set[str] | None = None) -> tuple[list[dict[str, str]], dict[str, int]]:
+    """按脚本计算的优先级分配剩余额度；跳过项不扣减额度、不改变排期。"""
+    path = config["review_file"]
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    completed = _daily_review_count(text, today)
+    limit = config["daily_review_limit"]
+    remaining = max(0, limit - completed)
     due = read_due_reviews(path, today)
-    if due:
-        output.append(f"📺 今日复习（{len(due)} 题到期）")
-        for row in due:
-            output.append(f"  - {row['题号']}. {row['题名']} ｜ 阶段{row['阶段']}（到期复习）")
-        if len(due) > 3:
-            output.append("今天复习有点多，可以只攻最久没碰的 2-3 道。")
-    else:
-        output.append("今天没有要复习的，专心攻今日新题 👍")
+    available = [row for row in due if row["题号"] not in (excluded or set())]
+    selected = available[:remaining]
+    return selected, {
+        "limit": limit,
+        "completed": completed,
+        "remaining": remaining,
+        "due_total": len(due),
+        "deferred": len(available) - len(selected),
+        "excluded": len(due) - len(available),
+    }
+
+
+def review_output(config: dict, today: str, *, excluded: set[str] | None = None) -> list[str]:
+    stats = read_review_stats(config["review_file"])
+    due, progress = review_plan(config, today, excluded=excluded)
+    output = [
+        f"🔥 连续打卡 {stats.get('streak', '0')} 天 ｜ 已完成 {stats.get('total_done', '0')} 题",
+        "",
+        f"📺 今日复习：已登记 {progress['completed']}/{progress['limit']} 题，"
+        f"本轮可复习 {len(due)} 题，到期共 {progress['due_total']} 题。",
+    ]
+    for row in due:
+        output.append(f"  - {row['题号']}. {row['题名']} ｜ 阶段{row['阶段']}（到期复习）")
+    if progress["deferred"]:
+        output.append(f"另有 {progress['deferred']} 题超出剩余额度，保留原到期日期。")
+    if progress["excluded"]:
+        output.append(f"本轮跳过 {progress['excluded']} 题，保留原到期日期。")
+    if not due:
+        output.append("今日默认复习批次结束，可以继续新题。")
     return output
 
 
@@ -120,7 +192,7 @@ def _insert_initial_review_row(text: str, *, number: str, name: str, topic: str,
     clean_name = name.replace("|", "／").strip()
     clean_topic = topic.replace("|", "／").strip()
     note_name = _safe_note_filename(number, clean_name)
-    next_review = (dt.date.fromisoformat(today) + timedelta(days=3)).isoformat()
+    next_review = (dt.date.fromisoformat(today) + timedelta(days=REVIEW_INTERVALS[0])).isoformat()
     review_row = (
         f"| {number} | {clean_name} | {clean_topic} | [笔记](./{NOTES_DIRNAME}/{note_name}) | "
         f"0 | {next_review} | 🌱 | 0 |"
@@ -163,7 +235,7 @@ def _find_pending_review_row(lines: list[str], number: str) -> tuple[int, list[s
     raise ValueError(f"题号 {number} 不在待复习表中，无法登记本轮复习结果。")
 
 
-def review_result(config: dict, number: str, outcome: str) -> str:
+def review_result(config: dict, number: str, outcome: str, *, force: bool = False) -> str:
     """原子保存一轮旧题考核结果，并推进或重置复习阶段。"""
     ensure_data_files(config)
     normalized = outcome.strip().lower()
@@ -171,7 +243,12 @@ def review_result(config: dict, number: str, outcome: str) -> str:
         raise ValueError("复习结果只能是 pass 或 fail。")
 
     review_path: Path = config["review_file"]
-    lines = review_path.read_text(encoding="utf-8").splitlines()
+    text = review_path.read_text(encoding="utf-8")
+    today = today_iso()
+    count = _daily_review_count(text, today)
+    if count >= config["daily_review_limit"] and not force:
+        raise ValueError("已达今日复习上限；如明确要求加练，使用 --review-result 题号 pass|fail --force。")
+    lines = text.splitlines()
     row_index, headers, cells = _find_pending_review_row(lines, number)
     row = dict(zip(headers, cells, strict=True))
     try:
@@ -179,10 +256,9 @@ def review_result(config: dict, number: str, outcome: str) -> str:
         review_count = int(row["复习次数"])
     except (KeyError, ValueError) as error:
         raise ValueError(f"题号 {number} 的复习阶段或复习次数无效。") from error
-    if stage not in {0, 1, 2}:
+    if not 0 <= stage < len(REVIEW_INTERVALS):
         raise ValueError(f"题号 {number} 的复习阶段 {stage} 无效。")
 
-    today = today_iso()
     if normalized == "pass" and stage == 2:
         del lines[row_index]
         append_section_table_row(
@@ -193,18 +269,16 @@ def review_result(config: dict, number: str, outcome: str) -> str:
             broken_table_msg="复习表毕业表格结构不完整。",
         )
         updated = _update_review_activity("\n".join(lines).rstrip() + "\n", today, increment_done=False)
-        write_text_atomic(review_path, updated)
+        write_text_atomic(review_path, _record_daily_review(updated, today, count + 1))
         return f"🎓 {number} 本轮通过，已从阶段2毕业；毕业日期 {today}。"
 
     if normalized == "pass":
         next_stage = stage + 1
-        interval = 7 if next_stage == 1 else 15
         mastery = "🌿" if next_stage == 1 else "🌳"
     else:
         next_stage = 0
-        interval = 3
         mastery = "🌱"
-    next_review = (dt.date.fromisoformat(today) + timedelta(days=interval)).isoformat()
+    next_review = (dt.date.fromisoformat(today) + timedelta(days=REVIEW_INTERVALS[next_stage])).isoformat()
 
     updates = {
         "阶段": str(next_stage),
@@ -218,6 +292,6 @@ def review_result(config: dict, number: str, outcome: str) -> str:
         cells[headers.index(key)] = value
     lines[row_index] = "| " + " | ".join(cells) + " |"
     updated = _update_review_activity("\n".join(lines).rstrip() + "\n", today, increment_done=False)
-    write_text_atomic(review_path, updated)
+    write_text_atomic(review_path, _record_daily_review(updated, today, count + 1))
     result_text = "通过" if normalized == "pass" else "未通过"
     return f"{number} 本轮{result_text}；阶段 {next_stage}，下次复习 {next_review}，复习次数 {review_count + 1}。"
