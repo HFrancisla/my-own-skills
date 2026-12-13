@@ -74,6 +74,8 @@ def transcribe(source: Path, output_dir: Path) -> Path:
                     compute_type,
                     "--task",
                     "transcribe",
+                    "--vad_filter",
+                    "True",
                     "--output_format",
                     "srt",
                     "--output_dir",

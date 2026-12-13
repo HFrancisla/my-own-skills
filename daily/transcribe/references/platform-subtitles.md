@@ -2,7 +2,7 @@
 
 ## 在线视频字幕下载
 
-先确认 `yt-dlp --version` 可用，再运行 `yt-dlp --no-playlist --list-subs "<视频URL>"`，分别检查人工字幕与自动字幕区。遇到登录或访问受限时先按 [`platform-auth.md`](platform-auth.md) 处理。
+运行 `yt-dlp --no-playlist --list-subs "<视频URL>"`，分别检查人工字幕与自动字幕区。遇到登录或访问受限时先按 [`platform-auth.md`](platform-auth.md) 处理。
 
 ### 选轨规则（单轨下载）
 
@@ -13,16 +13,16 @@
 
 ### 下载命令
 
-将 `<输出目录>` 替换为主流程目录，`<语言参数>` 按选轨规则填写（YouTube 默认选择时省略）：
+将 `<临时目录>` 替换为主流程创建的临时目录，`<语言参数>` 按选轨规则填写（YouTube 默认选择时省略）：
 
 ```bash
 yt-dlp --no-playlist --skip-download --write-subs \
   <语言参数> \
   --sub-format "srt/best" --convert-subs srt \
-  -P "<输出目录>" -o "%(title)s.%(ext)s" "<视频URL>"
+  -P "<临时目录>" -o "%(title)s.%(ext)s" "<视频URL>"
 ```
 
-人工轨道不可用时改试自动轨道；默认轨道失败时按平台规则回退。所有字幕轨道均不可用或下载失败时，转入下方语音转录。
+默认轨道失败时按平台规则回退；所有字幕轨道均不可用或下载失败时，转入下方语音转录。
 
 ## 语音转录（本地音视频或无字幕回退）
 
@@ -30,13 +30,13 @@ yt-dlp --no-playlist --skip-download --write-subs \
 
 ```bash
 yt-dlp --no-playlist --no-simulate -f "ba/b" -x --audio-format best \
-  -P "<输出目录>" -o "%(title)s.%(ext)s" --print after_move:filepath "<视频URL>"
+  -P "<临时目录>" -o "%(title)s.%(ext)s" --print after_move:filepath "<视频URL>"
 ```
 
 运行转录脚本：
 
 ```bash
-python "<skill目录>/scripts/transcribe.py" "<音视频文件>" -o "<输出目录>"
+python3 "<skill目录>/scripts/transcribe.py" "<音视频文件>" -o "<临时目录>"
 ```
 
-脚本在 stdout 输出生成的 SRT 路径，取得后回到主流程第 2 步，并在最终交付时注明来源为语音转录；音频获取或转录失败时报告具体原因。
+脚本在 stdout 输出生成的 SRT 路径，记为**语音转录来源**并回到主流程第 2 步；音频获取或转录失败时报告具体原因并中止。

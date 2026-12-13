@@ -60,6 +60,7 @@ class TranscribeTest(unittest.TestCase):
                         args[args.index("--compute_type") + 1],
                         "int8_float16" if device == "cuda" else "int8",
                     )
+                    self.assertEqual(args[args.index("--vad_filter") + 1], "True")
                     output.write_text(
                         "invalid" if fail_gpu and device == "cuda" else SRT
                     )
