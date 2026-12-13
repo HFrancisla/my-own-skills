@@ -1,27 +1,42 @@
-# 在线视频字幕选择与下载
+# 在线字幕下载与语音转录
 
-本说明只用于视频 URL；本地 SRT 直接进入主流程。
+## 在线视频字幕下载
 
-## 选择顺序
+先确认 `yt-dlp --version` 可用，再运行 `yt-dlp --no-playlist --list-subs "<视频URL>"`，分别检查人工字幕与自动字幕区。遇到登录或访问受限时先按 [`platform-auth.md`](platform-auth.md) 处理。
 
-先运行 `yt-dlp --list-subs "<视频URL>"`，分别检查人工字幕和自动字幕区。列表不显示播放器针对当前用户设置的个人默认项；按下面规则选择一个最合适的轨道。下载指定的人工轨道时用 `--write-subs`，自动轨道用 `--write-auto-subs`。如果轨道类型不清楚，先试人工字幕，再试自动字幕。
+### 选轨规则（单轨下载）
 
-- **YouTube：**省略 `--sub-langs` 使用 yt-dlp 默认语言选择（当前默认为英语）。默认轨道不可用时，优先选列表中的 `en`，没有时选第一条 `en.*` 英语轨道。列表若显示自动字幕，即使末尾同时写着 `has no subtitles`，仍按自动字幕轨道尝试下载；这条提示不能单独证明没有字幕。
-- **Bilibili：**先选列表中第一条非 `danmaku` 人工字幕；没有人工字幕时选第一条非弹幕自动字幕，并使用其实际语言代码。默认轨道不可用时，回退到一条中文轨道，候选代码包括 `zh.*`、`ai-zh`。多条候选时只选一条，不合并多种语言。字幕列表可以显示 `danmaku` 供排除；所有下载命令都用 `--sub-langs "<实际语言代码>,-danmaku"` 排除弹幕。
+每次尝试只选择一条轨道。人工轨道用 `--write-subs`，自动轨道用 `--write-auto-subs`；轨道类型不明确时先试 `--write-subs`，未生成 SRT 再改用 `--write-auto-subs`。
 
-## 下载
+- **YouTube**：先省略 `--sub-langs` 使用默认轨道（英语）；不可用时优先选 `en`，其次第一条 `en.*`。列表出现自动字幕时，即使末尾显示 `has no subtitles`，仍用 `--write-auto-subs` 尝试下载。
+- **Bilibili**：先选第一条非 `danmaku` 人工字幕，其次第一条非 `danmaku` 自动字幕，并使用其列表中的实际语言代码；仍不可用时回退一条中文轨道（`zh.*` 或 `ai-zh`）。所有 Bilibili 字幕下载命令均以 `--sub-langs "<实际语言代码>,-danmaku"` 排除弹幕。
 
-将 `<输出目录>` 替换为主流程确定的目录，将 `<语言参数>` 替换为选定轨道的语言参数。YouTube 默认选择时省略语言参数；Bilibili 或显式回退时使用准确的列表代码，例如 `--sub-langs "ai-zh,-danmaku"`。
+### 下载命令
+
+将 `<输出目录>` 替换为主流程目录，`<语言参数>` 按选轨规则填写（YouTube 默认选择时省略）：
 
 ```bash
-yt-dlp --skip-download --write-subs \
+yt-dlp --no-playlist --skip-download --write-subs \
   <语言参数> \
   --sub-format "srt/best" --convert-subs srt \
   -P "<输出目录>" -o "%(title)s.%(ext)s" "<视频URL>"
 ```
 
-如果所选自动轨道未生成 SRT，将 `--write-subs` 替换为 `--write-auto-subs` 后重试。若所选人工轨道不可用，则改试自动轨道；若默认字幕仍未获取，再按平台规则回退到英语或中文。每次尝试只选择一条轨道。`--skip-download` 只取字幕，不下载视频；`--convert-subs srt` 请求将可转换格式保存为 SRT。
+人工轨道不可用时改试自动轨道；默认轨道失败时按平台规则回退。所有字幕轨道均不可用或下载失败时，转入下方语音转录。
 
-若列表中没有可用字幕，或下载命令失败，报告 yt-dlp 的具体结果并停止；不要把视频内容当作已取得的字幕。遇到登录或访问限制时，转到 [`platform-auth.md`](platform-auth.md)。
+## 语音转录（本地音视频或无字幕回退）
 
-参考：[yt-dlp CLI 选项](https://github.com/yt-dlp/yt-dlp/blob/master/yt_dlp/options.py)、[yt-dlp 字幕选择逻辑](https://github.com/yt-dlp/yt-dlp/blob/master/yt_dlp/YoutubeDL.py)。
+本地音视频直接运行转录脚本。视频 URL 先获取音频（认证参数沿用字幕请求），以输出的最终文件路径作为转录输入：
+
+```bash
+yt-dlp --no-playlist --no-simulate -f "ba/b" -x --audio-format best \
+  -P "<输出目录>" -o "%(title)s.%(ext)s" --print after_move:filepath "<视频URL>"
+```
+
+运行转录脚本：
+
+```bash
+python "<skill目录>/scripts/transcribe.py" "<音视频文件>" -o "<输出目录>"
+```
+
+脚本在 stdout 输出生成的 SRT 路径，取得后回到主流程第 2 步，并在最终交付时注明来源为语音转录；音频获取或转录失败时报告具体原因。
