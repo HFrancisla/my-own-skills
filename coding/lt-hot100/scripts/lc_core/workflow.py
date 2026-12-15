@@ -4,7 +4,14 @@ import json
 from pathlib import Path
 import re
 
-from .catalog import draw_questions, load_slugs, mark_question_done_in_lists, question_link, read_questions
+from .catalog import (
+    draw_questions,
+    find_reference_files,
+    load_slugs,
+    mark_question_done_in_lists,
+    question_link,
+    read_questions,
+)
 from .config import (
     ACTIVE,
     DONE,
@@ -19,6 +26,7 @@ from .config import (
 )
 from .markdown_io import iter_table_rows, write_text_atomic
 from .review import (
+    default_note_path,
     ensure_initial_review_registration,
     review_plan,
     read_review_completed,
@@ -173,6 +181,81 @@ def _question_as_row(question: dict) -> dict:
     }
 
 
+def _resolve_question_url(
+    number: str,
+    record_row: dict | None,
+    questions: dict,
+    slugs: dict[str, str],
+    site_base_url: str,
+) -> str:
+    if record_row is not None and "链接" in record_row["headers"]:
+        recorded = field(record_row, "链接")
+        if recorded and recorded != MISSING_LINK:
+            return recorded
+    if number in questions:
+        return question_link(questions[number], slugs, site_base_url)
+    if number in slugs:
+        return f"{site_base_url.rstrip('/')}/{slugs[number]}/"
+    return MISSING_LINK
+
+
+def _resolve_note_path(config: dict, number: str, name: str, review_entries: dict[str, dict[str, str]]) -> Path:
+    if number in review_entries:
+        return review_note_path(config["review_file"], review_entries[number])
+    return default_note_path(config, number, name)
+
+
+def _review_status(entry: dict[str, str] | None) -> str:
+    if entry is None:
+        return "unregistered"
+    return "graduated" if "已毕业" in entry.get("_section", "") else "pending"
+
+
+def question_info(config: dict, number: str) -> dict:
+    """只读查询指定题号的链接、笔记路径、复习状态与本地参考。"""
+    record_path: Path = config["record_file"]
+    review_path: Path = config["review_file"]
+    lines = record_path.read_text(encoding="utf-8").splitlines() if record_path.exists() else []
+    batches = read_batches(lines)
+    record_row = _find_record_row(batches, number)
+    review_entries = read_review_entries(review_path)
+    review_entry = review_entries.get(number)
+    questions = read_questions(config)
+    question = questions.get(number)
+    if record_row is None and review_entry is None and question is None:
+        raise ValueError(f"题号 {number} 未在题单、每日记录或复习表中找到。")
+
+    slugs = load_slugs(config)
+    name = (
+        (review_entry.get("题名") if review_entry else None)
+        or (field(record_row, "题名") if record_row and "题名" in record_row["headers"] else None)
+        or (question["name"] if question else "")
+    )
+    topic = (
+        (review_entry.get("专题") if review_entry else None)
+        or (field(record_row, "专题") if record_row and "专题" in record_row["headers"] else None)
+        or (question["category"] if question else "")
+    )
+    url = _resolve_question_url(number, record_row, questions, slugs, config["site_base_url"])
+    note_path = _resolve_note_path(config, number, name, review_entries)
+    clean_review = {k: v for k, v in review_entry.items() if k != "_section"} if review_entry else None
+    return {
+        "number": number,
+        "name": name,
+        "topic": topic,
+        "url": url,
+        "note_path": str(note_path),
+        "note_exists": note_path.exists(),
+        "review_status": _review_status(review_entry),
+        "review_entry": clean_review,
+        "reference_files": find_reference_files(config, number),
+    }
+
+
+def format_info(config: dict, number: str) -> str:
+    return json.dumps(question_info(config, number), ensure_ascii=False, indent=2)
+
+
 def status_snapshot(config: dict, *, excluded: set[str] | None = None) -> dict:
     """返回纯只读路由状态与生效路径；不创建或修改任何记录。"""
     today = today_iso()
@@ -182,16 +265,46 @@ def status_snapshot(config: dict, *, excluded: set[str] | None = None) -> dict:
     lines = record_path.read_text(encoding="utf-8").splitlines() if record_path.exists() else []
     batches = read_batches(lines)
     review_entries = read_review_entries(review_path)
+    questions = read_questions(config)
+    slugs = load_slugs(config)
     missing_note_rows = [
-        {key: value for key, value in entry.items() if key != "_section"}
+        {
+            **{key: value for key, value in entry.items() if key != "_section"},
+            "note_path": str(review_note_path(review_path, entry)),
+        }
         for entry in review_entries.values()
         if not review_note_path(review_path, entry).exists()
     ]
     today_rows = [row for batch in batches if batch_date(batch) == today for row in batch["rows"]]
     active, _ = _today_active_context(batches, today)
     due, progress = review_plan(config, today, excluded=excluded)
+    enriched_due = []
+    for item in due:
+        number = item["题号"]
+        note_path = review_note_path(review_path, item)
+        enriched_due.append(
+            {
+                **item,
+                "url": _resolve_question_url(number, _find_record_row(batches, number), questions, slugs, config["site_base_url"]),
+                "note_path": str(note_path),
+                "note_exists": note_path.exists(),
+                "reference_files": find_reference_files(config, number),
+            }
+        )
+    current_new = None
+    if active is not None:
+        number = field(active, "题号")
+        name = field(active, "题名")
+        note_path = _resolve_note_path(config, number, name, review_entries)
+        current_new = {
+            **_row_payload(active),
+            "url": _resolve_question_url(number, active, questions, slugs, config["site_base_url"]),
+            "note_path": str(note_path),
+            "note_exists": note_path.exists(),
+            "reference_files": find_reference_files(config, number),
+        }
 
-    if due:
+    if enriched_due:
         action = "review"
     elif active:
         action = "resume_new"
@@ -202,9 +315,9 @@ def status_snapshot(config: dict, *, excluded: set[str] | None = None) -> dict:
 
     return {
         "recommended_action": action,
-        "due_reviews": due,
+        "due_reviews": enriched_due,
         "review_progress": progress,
-        "current_new_question": _row_payload(active) if active else None,
+        "current_new_question": current_new,
         "missing_notes": missing_note_rows,
         "paths": paths_payload(config),
     }
@@ -240,25 +353,29 @@ def mark_solved(config: dict, number: str) -> str:
         save_record(record_path, lines, text)
 
     entry = read_review_entries(config["review_file"])[number]
+    note_path = review_note_path(config["review_file"], entry)
     schedule = f"下次复习 {entry['下次复习']}" if "下次复习" in entry else "保留既有毕业状态"
     record_text = "" if has_record else "；本次为题单直接登记，没有每日抽取记录"
-    return f"✅ {number} 已完成并进入复习；{schedule}{record_text}。"
+    return f"✅ {number} 已完成并进入复习；{schedule}{record_text}。\n笔记路径：{note_path}"
 
 
 def _current_question_output(config: dict, row: dict, rows: list[dict], questions: dict, slugs: dict[str, str]) -> list[str]:
     number = field(row, "题号")
+    name = field(row, "题名")
     link = field(row, "链接") if "链接" in row["headers"] else ""
     if not link or link == MISSING_LINK:
         question_obj = questions.get(number, {"number": number, "source": field(row, "来源")})
         link = question_link(question_obj, slugs, config["site_base_url"])
+    note_path = _resolve_note_path(config, number, name, read_review_entries(config["review_file"]))
     remaining = sum(field(item, "状态") == PENDING for item in rows)
     output = [
         f"🎯 本批第 {field(row, '出题顺序')} 题（共 {len(rows)} 题，剩余 {remaining} 题）",
         "",
-        f"{number}. {field(row, '题名')}",
+        f"{number}. {name}",
         link,
         "",
         "先自己完成；做完贴代码。",
+        f"笔记路径：{note_path}",
     ]
     if link == MISSING_LINK:
         output.append("提示：该扩展题暂无链接映射，可在题单行内补充链接或写入数据目录的 problem-slugs.json。")

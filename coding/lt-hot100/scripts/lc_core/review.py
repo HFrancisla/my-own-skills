@@ -148,10 +148,17 @@ def review_note_path(review_path: Path, entry: dict[str, str]) -> Path:
     return note_target if note_target.is_absolute() else (review_path.parent / note_target).resolve()
 
 
-def _safe_note_filename(number: str, name: str) -> str:
+def safe_note_filename(number: str, name: str) -> str:
     prefix = f"{int(number):04d}" if number.isdigit() else number
     safe_name = re.sub(r"[^\w.-]+", "-", name, flags=re.UNICODE).strip("-._") or "题解"
     return f"{prefix}-{safe_name}.md"
+
+
+_safe_note_filename = safe_note_filename
+
+
+def default_note_path(config: dict, number: str, name: str) -> Path:
+    return (config["notes_dir"] / safe_note_filename(number, name)).resolve()
 
 
 def _update_review_activity(text: str, today: str, *, increment_done: bool) -> str:
@@ -270,7 +277,8 @@ def review_result(config: dict, number: str, outcome: str, *, force: bool = Fals
         )
         updated = _update_review_activity("\n".join(lines).rstrip() + "\n", today, increment_done=False)
         write_text_atomic(review_path, _record_daily_review(updated, today, count + 1))
-        return f"🎓 {number} 本轮通过，已从阶段2毕业；毕业日期 {today}。"
+        note_path = review_note_path(review_path, row)
+        return f"🎓 {number} 本轮通过，已从阶段2毕业；毕业日期 {today}。\n笔记路径：{note_path}"
 
     if normalized == "pass":
         next_stage = stage + 1
@@ -294,4 +302,5 @@ def review_result(config: dict, number: str, outcome: str, *, force: bool = Fals
     updated = _update_review_activity("\n".join(lines).rstrip() + "\n", today, increment_done=False)
     write_text_atomic(review_path, _record_daily_review(updated, today, count + 1))
     result_text = "通过" if normalized == "pass" else "未通过"
-    return f"{number} 本轮{result_text}；阶段 {next_stage}，下次复习 {next_review}，复习次数 {review_count + 1}。"
+    note_path = review_note_path(review_path, row)
+    return f"{number} 本轮{result_text}；阶段 {next_stage}，下次复习 {next_review}，复习次数 {review_count + 1}。\n笔记路径：{note_path}"

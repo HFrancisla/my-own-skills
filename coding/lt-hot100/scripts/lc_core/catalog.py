@@ -1,6 +1,7 @@
 """题单解析、链接映射、题单勾选与专题抽题。"""
 
 import json
+import os
 from pathlib import Path
 import random
 import re
@@ -67,14 +68,19 @@ def _read_single_list(path: Path, source: str) -> list[dict]:
 def read_questions(config: dict) -> dict:
     questions: dict[str, dict] = {}
 
-    for item in _read_single_list(config["hot100_list"], "Hot 100"):
-        number = item["number"]
-        if number in questions:
-            questions[number]["done"] |= item["done"]
-            if not questions[number]["url"] and item["url"]:
-                questions[number]["url"] = item["url"]
-        else:
-            questions[number] = item
+    hot100_path: Path = config["hot100_list"]
+    if not hot100_path.exists():
+        seed_path = config["assets_dir"] / "hot100.md"
+        hot100_path = seed_path if seed_path.exists() else hot100_path
+    if hot100_path.exists():
+        for item in _read_single_list(hot100_path, "Hot 100"):
+            number = item["number"]
+            if number in questions:
+                questions[number]["done"] |= item["done"]
+                if not questions[number]["url"] and item["url"]:
+                    questions[number]["url"] = item["url"]
+            else:
+                questions[number] = item
 
     for extra in config["extra_lists"]:
         path: Path = extra["path"]
@@ -139,6 +145,36 @@ def question_link(question: dict, slugs: dict[str, str], site_base_url: str = DE
     if question.get("source") == "Hot 100":
         raise ValueError(f"Hot 100 题号 {number} 缺少链接映射，请检查 assets/problem-slugs.json。")
     return MISSING_LINK
+
+
+def find_reference_files(config: dict, number: str, *, limit: int = 10) -> list[str]:
+    """在 reference_dirs 中按题号匹配本地参考文件，跳过隐藏目录。"""
+    dirs: list[Path] = config.get("reference_dirs") or []
+    if not dirs or not number:
+        return []
+    if number.isdigit():
+        pattern = re.compile(rf"(?<!\d)0*{int(number)}(?!\d)")
+    else:
+        pattern = re.compile(rf"(?<![A-Za-z0-9]){re.escape(number)}(?![A-Za-z0-9])", re.IGNORECASE)
+
+    matched: list[str] = []
+    seen: set[Path] = set()
+    for root_dir in dirs:
+        if not root_dir.is_dir():
+            continue
+        for current_root, subdirs, files in os.walk(root_dir):
+            subdirs[:] = sorted(d for d in subdirs if not d.startswith("."))
+            for filename in sorted(files):
+                if filename.startswith(".") or not pattern.search(filename):
+                    continue
+                full_path = (Path(current_root) / filename).resolve()
+                if full_path in seen:
+                    continue
+                seen.add(full_path)
+                matched.append(str(full_path))
+                if len(matched) >= limit:
+                    return matched
+    return matched
 
 
 def matches_group(category: str, group_spec: tuple[set[str], tuple[str, ...]]) -> bool:

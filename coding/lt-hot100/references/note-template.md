@@ -1,6 +1,6 @@
 # 题解笔记模板
 
-- **写入路径**：以 `review_file` 该行 `笔记` 列的链接为准，相对 `review_file` 所在目录解析；未登记新题按 `paths.notes_dir` 与 `scripts/lc_core/review.py` 的 `_safe_note_filename` 确定。父目录不存在时先创建。
+- **写入路径**：直接取 CLI（`--status`、`--info`、`--draw`、`--mark-solved` 或 `--review-result`）返回的 `note_path`；父目录不存在时先创建。
 - **内容边界**：全篇仅记录本次或历史上下文中**已验证**的思路、代码、复杂度、真实卡点与实际引用的本地参考；尚无已验证内容的节直接省略。
 
 ````markdown

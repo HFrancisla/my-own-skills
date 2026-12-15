@@ -40,8 +40,10 @@ from lc_core.workflow import (
     batch_date,
     draw,
     field,
+    format_info,
     format_status,
     mark_solved,
+    question_info,
     read_batches,
     skip_current,
     status_snapshot,
@@ -65,12 +67,14 @@ __all__ = [
     "draw_questions",
     "ensure_data_files",
     "field",
+    "format_info",
     "format_status",
     "load_slugs",
     "mark_question_done_in_lists",
     "mark_solved",
     "matches_group",
     "paths_payload",
+    "question_info",
     "question_link",
     "read_batches",
     "read_due_reviews",
@@ -99,6 +103,7 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--status", action="store_true", help="只读输出当前路由状态与生效路径（默认）")
+    action.add_argument("--info", metavar="题号", help="只读查询指定题号的链接、笔记路径、复习状态与本地参考")
     action.add_argument("--draw", action="store_true", help="清理旧批次并抽取或恢复当天新题；到期复习默认优先")
     action.add_argument("--skip", action="store_true", help="跳过当天正在解的新题并继续调度")
     action.add_argument("--mark-solved", metavar="题号", help="完成题单勾选、首次复习登记并标记为 ✅")
@@ -117,12 +122,14 @@ def main() -> None:
     try:
         if args.force and not (args.draw or args.review_result):
             raise ValueError("--force 只与 --draw 或 --review-result 联用。")
-        if args.exclude_review and (args.skip or args.mark_solved or args.review_result):
+        if args.exclude_review and (args.info or args.skip or args.mark_solved or args.review_result):
             raise ValueError("--exclude-review 只与 --status 或 --draw 联用。")
         excluded = set(args.exclude_review)
 
         config = resolve_runtime_config(args.data_dir)
-        if args.draw:
+        if args.info:
+            print(format_info(config, args.info))
+        elif args.draw:
             print(draw(config, force=args.force, excluded=excluded))
         elif args.skip:
             print(skip_current(config))
