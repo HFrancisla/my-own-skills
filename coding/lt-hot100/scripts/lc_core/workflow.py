@@ -343,7 +343,7 @@ def mark_solved(config: dict, number: str) -> str:
             raise ValueError(f"题号 {number} 未在当前题单中找到，无法登记完成。")
         row = _question_as_row(question)
     current = field(row, "状态")
-    if current not in {ACTIVE, SOLVED, DONE}:
+    if current not in {ACTIVE, SOLVED, DONE, SKIPPED}:
         raise ValueError(f"题号 {number} 当前状态为 {current}，不是已解题状态，未修改记录。")
 
     ensure_initial_review_registration(config, row, today)
