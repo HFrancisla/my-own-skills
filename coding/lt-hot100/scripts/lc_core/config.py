@@ -1,9 +1,9 @@
 """常量定义、运行时路径解析与种子文件自动准备。"""
 
-from datetime import date
 import os
-from pathlib import Path
 import shutil
+from datetime import date
+from pathlib import Path
 
 from .markdown_io import read_json_if_exists
 
@@ -40,16 +40,24 @@ HEADERS = ["出题顺序", "题号", "题名", "链接", "来源", "专题", "�
 GROUP_SPECS = [
     (
         {"六", "七", "八", "九"},
-        ("二叉树", "二叉搜索树", "bst", "二叉堆", "堆", "heap", "字典树", "前缀树", "trie", "tree"),
+        (
+            "二叉树",
+            "二叉搜索树",
+            "bst",
+            "二叉堆",
+            "堆",
+            "heap",
+            "字典树",
+            "前缀树",
+            "trie",
+            "tree",
+        ),
     ),
     (
         {"十一", "十二"},
         ("回溯", "backtracking", "backtrack", "动态规划", "dynamic programming", "dp"),
     ),
-    (
-        {"十"},
-        ("图", "graph"),
-    ),
+    ({"十"}, ("图", "graph")),
 ]
 DIFFICULTY_TAGS = {"基础", "简单", "中等", "难", "困难"}
 
@@ -106,8 +114,7 @@ def _normalize_source_name(path: Path) -> str:
     stem = path.stem
     if stem == "_题单-非hot100":
         return "非 Hot 100"
-    if stem.startswith("_题单-"):
-        stem = stem[len("_题单-") :]
+    stem = stem.removeprefix("_题单-")
     return stem or "扩展题单"
 
 
@@ -151,21 +158,37 @@ def resolve_runtime_config(
             if isinstance(entry, str) and entry.strip():
                 list_path = _resolve_path_value(entry.strip(), data_dir)
                 source_name = _normalize_source_name(list_path)
-            elif isinstance(entry, dict) and isinstance(entry.get("path"), str) and entry["path"].strip():
+            elif (
+                isinstance(entry, dict)
+                and isinstance(entry.get("path"), str)
+                and entry["path"].strip()
+            ):
                 list_path = _resolve_path_value(entry["path"].strip(), data_dir)
-                source_name = str(entry.get("name") or "").strip() or _normalize_source_name(list_path)
+                source_name = str(
+                    entry.get("name") or ""
+                ).strip() or _normalize_source_name(list_path)
             else:
-                raise ValueError("config.json 中的 extra_lists 条目必须是路径字符串或包含 path 的对象。")
+                raise ValueError(
+                    "config.json 中的 extra_lists 条目必须是路径字符串或包含 path 的对象。"
+                )
             if list_path == hot100_path or list_path in seen_paths:
                 continue
             seen_paths.add(list_path)
-            extra_lists.append({"name": source_name, "path": list_path, "explicit": True})
+            extra_lists.append(
+                {"name": source_name, "path": list_path, "explicit": True}
+            )
 
     # 合并数据目录内自动发现的扩展题单（兼容历史 _题单-非hot100.md 及 lists/*.md）。
     legacy_extra = (data_dir / LEGACY_EXTRA_FILENAME).resolve()
-    if legacy_extra.exists() and legacy_extra != hot100_path and legacy_extra not in seen_paths:
+    if (
+        legacy_extra.exists()
+        and legacy_extra != hot100_path
+        and legacy_extra not in seen_paths
+    ):
         seen_paths.add(legacy_extra)
-        extra_lists.append({"name": "非 Hot 100", "path": legacy_extra, "explicit": False})
+        extra_lists.append(
+            {"name": "非 Hot 100", "path": legacy_extra, "explicit": False}
+        )
     lists_dir = data_dir / EXTRA_LISTS_DIRNAME
     if lists_dir.is_dir():
         for md_file in sorted(lists_dir.glob("*.md")):
@@ -173,7 +196,13 @@ def resolve_runtime_config(
             if resolved == hot100_path or resolved in seen_paths:
                 continue
             seen_paths.add(resolved)
-            extra_lists.append({"name": _normalize_source_name(resolved), "path": resolved, "explicit": False})
+            extra_lists.append(
+                {
+                    "name": _normalize_source_name(resolved),
+                    "path": resolved,
+                    "explicit": False,
+                }
+            )
 
     reference_dirs: list[Path] = []
     raw_ref_dirs = payload.get("reference_dirs")
@@ -227,7 +256,10 @@ def paths_payload(config: dict) -> dict:
         "config_file": str(config["config_file"]),
         "data_dir": str(config["data_dir"]),
         "hot100_list": str(config["hot100_list"]),
-        "extra_lists": [{"name": item["name"], "path": str(item["path"])} for item in config["extra_lists"]],
+        "extra_lists": [
+            {"name": item["name"], "path": str(item["path"])}
+            for item in config["extra_lists"]
+        ],
         "review_file": str(config["review_file"]),
         "record_file": str(config["record_file"]),
         "notes_dir": str(config["notes_dir"]),

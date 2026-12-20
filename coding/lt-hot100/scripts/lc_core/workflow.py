@@ -1,8 +1,8 @@
 """每日抽取批次管理与核心状态流转（status / draw / skip / mark-solved）。"""
 
 import json
-from pathlib import Path
 import re
+from pathlib import Path
 
 from .catalog import (
     draw_questions,
@@ -28,11 +28,11 @@ from .markdown_io import iter_table_rows, write_text_atomic
 from .review import (
     default_note_path,
     ensure_initial_review_registration,
-    review_plan,
     read_review_completed,
     read_review_entries,
     review_note_path,
     review_output,
+    review_plan,
 )
 
 COMPLETED_STATUSES = {SOLVED, DONE}
@@ -73,15 +73,21 @@ def prune_old_batches(lines: list[str], today: str) -> list[str]:
         recorded_date = batch_date(batch)
         if not recorded_date or recorded_date >= today:
             continue
-        retained = [row for row in batch["rows"] if field(row, "状态") in COMPLETED_STATUSES]
+        retained = [
+            row for row in batch["rows"] if field(row, "状态") in COMPLETED_STATUSES
+        ]
         if not retained:
             first_row_idx = batch["rows"][0]["index"]
             heading_idx = max(i for i in headings if i < first_row_idx)
-            next_heading_idx = next((i for i in headings if i > heading_idx), len(lines))
+            next_heading_idx = next(
+                (i for i in headings if i > heading_idx), len(lines)
+            )
             removed_indices.update(range(heading_idx, next_heading_idx))
         else:
             removed_indices.update(
-                row["index"] for row in batch["rows"] if field(row, "状态") not in COMPLETED_STATUSES
+                row["index"]
+                for row in batch["rows"]
+                if field(row, "状态") not in COMPLETED_STATUSES
             )
     return [line for i, line in enumerate(lines) if i not in removed_indices]
 
@@ -95,7 +101,10 @@ def append_batch(
     site_base_url: str,
 ) -> None:
     titles = [batch["title"] for batch in batches if batch_date(batch) == today]
-    numbers = [int(match.group(1)) if (match := re.search(r"第\s*(\d+)\s*批", title)) else 1 for title in titles]
+    numbers = [
+        int(match.group(1)) if (match := re.search(r"第\s*(\d+)\s*批", title)) else 1
+        for title in titles
+    ]
     batch_number = max(numbers, default=0) + 1
     rows = []
     for index, question in enumerate(questions, 1):
@@ -127,7 +136,9 @@ def _row_payload(row: dict) -> dict[str, str]:
     return {header: field(row, header) for header in row["headers"]}
 
 
-def _today_active_context(batches: list[dict], today: str) -> tuple[dict, list[dict]] | tuple[None, None]:
+def _today_active_context(
+    batches: list[dict], today: str
+) -> tuple[dict, list[dict]] | tuple[None, None]:
     for batch in reversed(batches):
         if batch_date(batch) != today:
             continue
@@ -137,7 +148,9 @@ def _today_active_context(batches: list[dict], today: str) -> tuple[dict, list[d
     return None, None
 
 
-def _first_pending_context(batches: list[dict], today: str) -> tuple[dict, list[dict]] | tuple[None, None]:
+def _first_pending_context(
+    batches: list[dict], today: str
+) -> tuple[dict, list[dict]] | tuple[None, None]:
     for batch in batches:
         if batch_date(batch) != today:
             continue
@@ -155,7 +168,12 @@ def save_record(record_path: Path, lines: list[str], original_text: str) -> None
 
 
 def _find_record_row(batches: list[dict], number: str) -> dict | None:
-    candidates = [row for batch in batches for row in batch["rows"] if field(row, "题号") == number]
+    candidates = [
+        row
+        for batch in batches
+        for row in batch["rows"]
+        if field(row, "题号") == number
+    ]
     if not candidates:
         return None
     for wanted in (ACTIVE, DONE, SOLVED, PENDING, SKIPPED):
@@ -199,7 +217,9 @@ def _resolve_question_url(
     return MISSING_LINK
 
 
-def _resolve_note_path(config: dict, number: str, name: str, review_entries: dict[str, dict[str, str]]) -> Path:
+def _resolve_note_path(
+    config: dict, number: str, name: str, review_entries: dict[str, dict[str, str]]
+) -> Path:
     if number in review_entries:
         return review_note_path(config["review_file"], review_entries[number])
     return default_note_path(config, number, name)
@@ -215,7 +235,11 @@ def question_info(config: dict, number: str) -> dict:
     """只读查询指定题号的链接、笔记路径、复习状态与本地参考。"""
     record_path: Path = config["record_file"]
     review_path: Path = config["review_file"]
-    lines = record_path.read_text(encoding="utf-8").splitlines() if record_path.exists() else []
+    lines = (
+        record_path.read_text(encoding="utf-8").splitlines()
+        if record_path.exists()
+        else []
+    )
     batches = read_batches(lines)
     record_row = _find_record_row(batches, number)
     review_entries = read_review_entries(review_path)
@@ -228,17 +252,31 @@ def question_info(config: dict, number: str) -> dict:
     slugs = load_slugs(config)
     name = (
         (review_entry.get("题名") if review_entry else None)
-        or (field(record_row, "题名") if record_row and "题名" in record_row["headers"] else None)
+        or (
+            field(record_row, "题名")
+            if record_row and "题名" in record_row["headers"]
+            else None
+        )
         or (question["name"] if question else "")
     )
     topic = (
         (review_entry.get("专题") if review_entry else None)
-        or (field(record_row, "专题") if record_row and "专题" in record_row["headers"] else None)
+        or (
+            field(record_row, "专题")
+            if record_row and "专题" in record_row["headers"]
+            else None
+        )
         or (question["category"] if question else "")
     )
-    url = _resolve_question_url(number, record_row, questions, slugs, config["site_base_url"])
+    url = _resolve_question_url(
+        number, record_row, questions, slugs, config["site_base_url"]
+    )
     note_path = _resolve_note_path(config, number, name, review_entries)
-    clean_review = {k: v for k, v in review_entry.items() if k != "_section"} if review_entry else None
+    clean_review = (
+        {k: v for k, v in review_entry.items() if k != "_section"}
+        if review_entry
+        else None
+    )
     return {
         "number": number,
         "name": name,
@@ -262,7 +300,11 @@ def status_snapshot(config: dict, *, excluded: set[str] | None = None) -> dict:
     record_path: Path = config["record_file"]
     review_path: Path = config["review_file"]
 
-    lines = record_path.read_text(encoding="utf-8").splitlines() if record_path.exists() else []
+    lines = (
+        record_path.read_text(encoding="utf-8").splitlines()
+        if record_path.exists()
+        else []
+    )
     batches = read_batches(lines)
     review_entries = read_review_entries(review_path)
     questions = read_questions(config)
@@ -275,7 +317,9 @@ def status_snapshot(config: dict, *, excluded: set[str] | None = None) -> dict:
         for entry in review_entries.values()
         if not review_note_path(review_path, entry).exists()
     ]
-    today_rows = [row for batch in batches if batch_date(batch) == today for row in batch["rows"]]
+    today_rows = [
+        row for batch in batches if batch_date(batch) == today for row in batch["rows"]
+    ]
     active, _ = _today_active_context(batches, today)
     due, progress = review_plan(config, today, excluded=excluded)
     enriched_due = []
@@ -285,7 +329,13 @@ def status_snapshot(config: dict, *, excluded: set[str] | None = None) -> dict:
         enriched_due.append(
             {
                 **item,
-                "url": _resolve_question_url(number, _find_record_row(batches, number), questions, slugs, config["site_base_url"]),
+                "url": _resolve_question_url(
+                    number,
+                    _find_record_row(batches, number),
+                    questions,
+                    slugs,
+                    config["site_base_url"],
+                ),
                 "note_path": str(note_path),
                 "note_exists": note_path.exists(),
                 "reference_files": find_reference_files(config, number),
@@ -298,7 +348,9 @@ def status_snapshot(config: dict, *, excluded: set[str] | None = None) -> dict:
         note_path = _resolve_note_path(config, number, name, review_entries)
         current_new = {
             **_row_payload(active),
-            "url": _resolve_question_url(number, active, questions, slugs, config["site_base_url"]),
+            "url": _resolve_question_url(
+                number, active, questions, slugs, config["site_base_url"]
+            ),
             "note_path": str(note_path),
             "note_exists": note_path.exists(),
             "reference_files": find_reference_files(config, number),
@@ -324,7 +376,9 @@ def status_snapshot(config: dict, *, excluded: set[str] | None = None) -> dict:
 
 
 def format_status(config: dict, *, excluded: set[str] | None = None) -> str:
-    return json.dumps(status_snapshot(config, excluded=excluded), ensure_ascii=False, indent=2)
+    return json.dumps(
+        status_snapshot(config, excluded=excluded), ensure_ascii=False, indent=2
+    )
 
 
 def mark_solved(config: dict, number: str) -> str:
@@ -344,7 +398,9 @@ def mark_solved(config: dict, number: str) -> str:
         row = _question_as_row(question)
     current = field(row, "状态")
     if current not in {ACTIVE, SOLVED, DONE, SKIPPED}:
-        raise ValueError(f"题号 {number} 当前状态为 {current}，不是已解题状态，未修改记录。")
+        raise ValueError(
+            f"题号 {number} 当前状态为 {current}，不是已解题状态，未修改记录。"
+        )
 
     ensure_initial_review_registration(config, row, today)
     mark_question_done_in_lists(config, number)
@@ -354,19 +410,27 @@ def mark_solved(config: dict, number: str) -> str:
 
     entry = read_review_entries(config["review_file"])[number]
     note_path = review_note_path(config["review_file"], entry)
-    schedule = f"下次复习 {entry['下次复习']}" if "下次复习" in entry else "保留既有毕业状态"
+    schedule = (
+        f"下次复习 {entry['下次复习']}" if "下次复习" in entry else "保留既有毕业状态"
+    )
     record_text = "" if has_record else "；本次为题单直接登记，没有每日抽取记录"
     return f"✅ {number} 已完成并进入复习；{schedule}{record_text}。\n笔记路径：{note_path}"
 
 
-def _current_question_output(config: dict, row: dict, rows: list[dict], questions: dict, slugs: dict[str, str]) -> list[str]:
+def _current_question_output(
+    config: dict, row: dict, rows: list[dict], questions: dict, slugs: dict[str, str]
+) -> list[str]:
     number = field(row, "题号")
     name = field(row, "题名")
     link = field(row, "链接") if "链接" in row["headers"] else ""
     if not link or link == MISSING_LINK:
-        question_obj = questions.get(number, {"number": number, "source": field(row, "来源")})
+        question_obj = questions.get(
+            number, {"number": number, "source": field(row, "来源")}
+        )
         link = question_link(question_obj, slugs, config["site_base_url"])
-    note_path = _resolve_note_path(config, number, name, read_review_entries(config["review_file"]))
+    note_path = _resolve_note_path(
+        config, number, name, read_review_entries(config["review_file"])
+    )
     remaining = sum(field(item, "状态") == PENDING for item in rows)
     output = [
         f"🎯 本批第 {field(row, '出题顺序')} 题（共 {len(rows)} 题，剩余 {remaining} 题）",
@@ -378,7 +442,9 @@ def _current_question_output(config: dict, row: dict, rows: list[dict], question
         f"笔记路径：{note_path}",
     ]
     if link == MISSING_LINK:
-        output.append("提示：该扩展题暂无链接映射，可在题单行内补充链接或写入数据目录的 problem-slugs.json。")
+        output.append(
+            "提示：该扩展题暂无链接映射，可在题单行内补充链接或写入数据目录的 problem-slugs.json。"
+        )
     if len(rows) < 5:
         output.append(f"未完成题目不足 5 道，本批抽取了剩余 {len(rows)} 道。")
     return output
@@ -396,7 +462,9 @@ def draw(config: dict, *, force: bool = False, excluded: set[str] | None = None)
     text = record_path.read_text(encoding="utf-8") if record_path.exists() else ""
     lines = prune_old_batches(text.splitlines(), today)
     batches = read_batches(lines)
-    today_rows = [row for batch in batches if batch_date(batch) == today for row in batch["rows"]]
+    today_rows = [
+        row for batch in batches if batch_date(batch) == today for row in batch["rows"]
+    ]
     active, active_rows = _today_active_context(batches, today)
 
     due, _ = review_plan(config, today, excluded=excluded)
@@ -406,7 +474,15 @@ def draw(config: dict, *, force: bool = False, excluded: set[str] | None = None)
 
     if active is not None:
         save_record(record_path, lines, text)
-        return "\n".join([*review_output(config, today, excluded=excluded), "", *_current_question_output(config, active, active_rows, questions, slugs)])
+        return "\n".join(
+            [
+                *review_output(config, today, excluded=excluded),
+                "",
+                *_current_question_output(
+                    config, active, active_rows, questions, slugs
+                ),
+            ]
+        )
 
     completed = read_review_completed(review_path)
     for batch in batches:
@@ -420,29 +496,58 @@ def draw(config: dict, *, force: bool = False, excluded: set[str] | None = None)
     if should_create_batch:
         selected = draw_questions(questions, completed)
         if selected:
-            append_batch(lines, selected, today, batches, slugs, config["site_base_url"])
+            append_batch(
+                lines, selected, today, batches, slugs, config["site_base_url"]
+            )
             batches = read_batches(lines)
-            today_rows = [row for batch in batches if batch_date(batch) == today for row in batch["rows"]]
+            today_rows = [
+                row
+                for batch in batches
+                if batch_date(batch) == today
+                for row in batch["rows"]
+            ]
         elif force and today_rows:
             save_record(record_path, lines, text)
-            return "\n".join([*review_output(config, today, excluded=excluded), "", "🎉 当前题单已经全部完成，没有可创建的新批次。"])
+            return "\n".join(
+                [
+                    *review_output(config, today, excluded=excluded),
+                    "",
+                    "🎉 当前题单已经全部完成，没有可创建的新批次。",
+                ]
+            )
 
     current, current_rows = _first_pending_context(batches, today)
     if current is not None:
         set_status(current, ACTIVE, lines)
         save_record(record_path, lines, text)
-        return "\n".join([*review_output(config, today, excluded=excluded), "", *_current_question_output(config, current, current_rows, questions, slugs)])
+        return "\n".join(
+            [
+                *review_output(config, today, excluded=excluded),
+                "",
+                *_current_question_output(
+                    config, current, current_rows, questions, slugs
+                ),
+            ]
+        )
 
     save_record(record_path, lines, text)
     if today_rows:
         done_count = sum(field(row, "状态") in COMPLETED_STATUSES for row in today_rows)
         skipped_count = sum(field(row, "状态") == SKIPPED for row in today_rows)
-        return "\n".join([
+        return "\n".join(
+            [
+                *review_output(config, today, excluded=excluded),
+                "",
+                f"今天累计：已完成 {done_count}/{len(today_rows)}，已跳过 {skipped_count}。如需加练，执行 --draw --force。",
+            ]
+        )
+    return "\n".join(
+        [
             *review_output(config, today, excluded=excluded),
             "",
-            f"今天累计：已完成 {done_count}/{len(today_rows)}，已跳过 {skipped_count}。如需加练，执行 --draw --force。",
-        ])
-    return "\n".join([*review_output(config, today, excluded=excluded), "", "🎉 题单全部完成，进入复习巩固阶段。"])
+            "🎉 题单全部完成，进入复习巩固阶段。",
+        ]
+    )
 
 
 def skip_current(config: dict) -> str:

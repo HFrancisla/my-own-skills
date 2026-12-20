@@ -1,9 +1,9 @@
 """原子文件读写与 Markdown 表格/章节通用操作。"""
 
-from collections.abc import Iterator
 import json
-from pathlib import Path
 import re
+from collections.abc import Iterator
+from pathlib import Path
 
 
 def write_text_atomic(path: Path, text: str) -> None:
@@ -67,7 +67,9 @@ def iter_table_rows(
             headers = cells
             continue
         if headers and len(cells) == len(headers):
-            id_cell = cells[headers.index(id_column)] if id_column in headers else cells[0]
+            id_cell = (
+                cells[headers.index(id_column)] if id_column in headers else cells[0]
+            )
             if is_data_id(id_cell):
                 yield section_seq, section_title, index, headers, cells
 
@@ -81,14 +83,18 @@ def append_section_table_row(
     broken_table_msg: str,
 ) -> None:
     """向指定二级标题下的 Markdown 表格末尾追加一行（原地修改 lines）。"""
-    section_index = next((i for i, line in enumerate(lines) if line.strip() == section_heading), None)
+    section_index = next(
+        (i for i, line in enumerate(lines) if line.strip() == section_heading), None
+    )
     if section_index is None:
         raise ValueError(missing_section_msg)
     next_section = next(
         (i for i in range(section_index + 1, len(lines)) if lines[i].startswith("## ")),
         len(lines),
     )
-    table_indices = [i for i in range(section_index + 1, next_section) if lines[i].startswith("|")]
+    table_indices = [
+        i for i in range(section_index + 1, next_section) if lines[i].startswith("|")
+    ]
     if len(table_indices) < 2:
         raise ValueError(broken_table_msg)
     lines.insert(table_indices[-1] + 1, row_text)

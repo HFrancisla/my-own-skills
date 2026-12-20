@@ -91,22 +91,41 @@ __all__ = [
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data-dir", type=Path, default=None, help="临时覆盖刷题数据目录")
+    parser.add_argument(
+        "--data-dir", type=Path, default=None, help="临时覆盖刷题数据目录"
+    )
     parser.add_argument(
         "--force",
         action="store_true",
         help="与 --draw 联用：越过复习并可开新批；与 --review-result 联用：明确加练，越过每日复习上限",
     )
     parser.add_argument(
-        "--exclude-review", action="append", default=[], metavar="题号",
+        "--exclude-review",
+        action="append",
+        default=[],
+        metavar="题号",
         help="仅本轮排除已跳过的复习题（与 --status 或 --draw 联用，可重复）",
     )
     action = parser.add_mutually_exclusive_group()
-    action.add_argument("--status", action="store_true", help="只读输出当前路由状态与生效路径（默认）")
-    action.add_argument("--info", metavar="题号", help="只读查询指定题号的链接、笔记路径、复习状态与本地参考")
-    action.add_argument("--draw", action="store_true", help="清理旧批次并抽取或恢复当天新题；到期复习默认优先")
-    action.add_argument("--skip", action="store_true", help="跳过当天正在解的新题并继续调度")
-    action.add_argument("--mark-solved", metavar="题号", help="完成题单勾选、首次复习登记并标记为 ✅")
+    action.add_argument(
+        "--status", action="store_true", help="只读输出当前路由状态与生效路径（默认）"
+    )
+    action.add_argument(
+        "--info",
+        metavar="题号",
+        help="只读查询指定题号的链接、笔记路径、复习状态与本地参考",
+    )
+    action.add_argument(
+        "--draw",
+        action="store_true",
+        help="清理旧批次并抽取或恢复当天新题；到期复习默认优先",
+    )
+    action.add_argument(
+        "--skip", action="store_true", help="跳过当天正在解的新题并继续调度"
+    )
+    action.add_argument(
+        "--mark-solved", metavar="题号", help="完成题单勾选、首次复习登记并标记为 ✅"
+    )
     action.add_argument(
         "--review-result",
         nargs=2,
@@ -122,7 +141,9 @@ def main() -> None:
     try:
         if args.force and not (args.draw or args.review_result):
             raise ValueError("--force 只与 --draw 或 --review-result 联用。")
-        if args.exclude_review and (args.info or args.skip or args.mark_solved or args.review_result):
+        if args.exclude_review and (
+            args.info or args.skip or args.mark_solved or args.review_result
+        ):
             raise ValueError("--exclude-review 只与 --status 或 --draw 联用。")
         excluded = set(args.exclude_review)
 
@@ -136,7 +157,14 @@ def main() -> None:
         elif args.mark_solved:
             print(mark_solved(config, args.mark_solved))
         elif args.review_result:
-            print(review_result(config, args.review_result[0], args.review_result[1], force=args.force))
+            print(
+                review_result(
+                    config,
+                    args.review_result[0],
+                    args.review_result[1],
+                    force=args.force,
+                )
+            )
         else:
             print(format_status(config, excluded=excluded))
     except (OSError, ValueError, KeyError, StopIteration) as error:

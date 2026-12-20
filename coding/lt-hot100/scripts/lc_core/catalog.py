@@ -2,16 +2,11 @@
 
 import json
 import os
-from pathlib import Path
 import random
 import re
+from pathlib import Path
 
-from .config import (
-    DEFAULT_SITE_BASE_URL,
-    DIFFICULTY_TAGS,
-    GROUP_SPECS,
-    MISSING_LINK,
-)
+from .config import DEFAULT_SITE_BASE_URL, DIFFICULTY_TAGS, GROUP_SPECS, MISSING_LINK
 from .markdown_io import read_json_if_exists, write_text_atomic
 
 QUESTION_PATTERN = re.compile(r"^- \[([ xX])\]\s+([A-Za-z0-9_.-]+)\.\s+(.+)$")
@@ -136,14 +131,18 @@ def load_slugs(config: dict) -> dict[str, str]:
     return slugs
 
 
-def question_link(question: dict, slugs: dict[str, str], site_base_url: str = DEFAULT_SITE_BASE_URL) -> str:
+def question_link(
+    question: dict, slugs: dict[str, str], site_base_url: str = DEFAULT_SITE_BASE_URL
+) -> str:
     if question.get("url"):
         return question["url"]
     number = question["number"]
     if number in slugs:
         return f"{site_base_url.rstrip('/')}/{slugs[number]}/"
     if question.get("source") == "Hot 100":
-        raise ValueError(f"Hot 100 题号 {number} 缺少链接映射，请检查 assets/problem-slugs.json。")
+        raise ValueError(
+            f"Hot 100 题号 {number} 缺少链接映射，请检查 assets/problem-slugs.json。"
+        )
     return MISSING_LINK
 
 
@@ -155,7 +154,9 @@ def find_reference_files(config: dict, number: str, *, limit: int = 10) -> list[
     if number.isdigit():
         pattern = re.compile(rf"(?<!\d)0*{int(number)}(?!\d)")
     else:
-        pattern = re.compile(rf"(?<![A-Za-z0-9]){re.escape(number)}(?![A-Za-z0-9])", re.IGNORECASE)
+        pattern = re.compile(
+            rf"(?<![A-Za-z0-9]){re.escape(number)}(?![A-Za-z0-9])", re.IGNORECASE
+        )
 
     matched: list[str] = []
     seen: set[Path] = set()
@@ -193,7 +194,11 @@ def draw_questions(questions: dict, completed: set[str]) -> list:
         if not question["done"] and number not in completed
     }
     # 先锁定整批的题库阶段：只要 Hot 100 还有未完成题，绝不混入扩展题单。
-    hot100_pool = {number: question for number, question in pool.items() if question["source"] == "Hot 100"}
+    hot100_pool = {
+        number: question
+        for number, question in pool.items()
+        if question["source"] == "Hot 100"
+    }
     if hot100_pool:
         pool = hot100_pool
 
